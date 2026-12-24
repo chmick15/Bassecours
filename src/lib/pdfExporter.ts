@@ -97,7 +97,7 @@ async function renderSvgToCanvasDataUrl(
   }
 }
 
-export interface PdfExportOptions {
+interface PdfExportOptions {
   baseUrl: string;
   title: string;
   artist?: string;

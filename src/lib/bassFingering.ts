@@ -1,8 +1,8 @@
 import * as alphaTab from '@coderline/alphatab';
 
-export type FingerNumber = 0 | 1 | 2 | 3 | 4;
+type FingerNumber = 0 | 1 | 2 | 3 | 4;
 
-export interface FingeringHint {
+interface FingeringHint {
   finger: FingerNumber;
   shortLabel: string;
   fingerName: string;

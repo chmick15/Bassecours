@@ -25,7 +25,7 @@ export function UnifiedBackupControls({ onRestored }: UnifiedBackupControlsProps
       triggerJsonDownload(json, `basscours-sauvegarde-globale-${stamp}.json`);
       setFeedback({
         kind: 'ok',
-        text: `Export complet prêt (${stats.songsCount} morceaux, ${stats.sessionsWithProgressCount} séances, ${stats.syncPointsSongsCount} synced YT).`,
+        text: `Copie enregistrée dans tes téléchargements : ${stats.songsCount} chansons, ${stats.sessionsWithProgressCount} séances.`,
       });
     } catch {
       setFeedback({ kind: 'err', text: 'Impossible de générer la sauvegarde globale.' });
@@ -68,7 +68,7 @@ export function UnifiedBackupControls({ onRestored }: UnifiedBackupControlsProps
       >
         <HardDrive className="h-3.5 w-3.5" />
         <Download className="h-3 w-3" />
-        Sauvegarde globale
+        Enregistrer une copie
       </button>
       <button
         type="button"
@@ -77,7 +77,7 @@ export function UnifiedBackupControls({ onRestored }: UnifiedBackupControlsProps
         className="inline-flex items-center gap-1.5 rounded-lg border border-[#2b253d] bg-[#161320] px-3 py-1.5 text-xs font-medium text-[#cfc6e6] transition-colors hover:border-[#8a4fd1] hover:text-white disabled:opacity-50"
       >
         <Upload className="h-3.5 w-3.5" />
-        Restaurer tout
+        Reprendre une copie
       </button>
       <input
         ref={inputRef}

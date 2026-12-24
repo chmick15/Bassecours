@@ -2,12 +2,12 @@ import { useMemo } from 'react';
 import * as alphaTab from '@coderline/alphatab';
 import { TimedLyricCue } from '../lib/lyricsSync';
 
-export interface RenderedBeatAnchor {
+interface RenderedBeatAnchor {
   tickInBar: number;
   x: number;
 }
 
-export interface RenderedBarLayout {
+interface RenderedBarLayout {
   barIndex: number;
   x: number;
   w: number;
@@ -145,17 +145,31 @@ function interpolateCueX(bar: RenderedBarLayout, cue: TimedLyricCue): number {
   return bar.contentLeft;
 }
 
-function estimateSyllableWidth(text: string): number {
-  let w = 0;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if ("iljtI'’.,-!;:()".includes(ch)) w += 3.0;
-    else if ('mwMW'.includes(ch)) w += 7.2;
-    else w += 5.0;
+const LYRIC_FONT_PX = 11.5;
+/** Clear space between two words / two syllables of one word, in pixels. */
+const WORD_GAP = 5;
+const SYLLABLE_GAP = 0;
+let measureCtx: CanvasRenderingContext2D | null = null;
+const widthCache = new Map<string, number>();
+
+/** Real rendered width (bold, as when active) so neighbouring words can never touch. */
+function measureSyllableWidth(text: string): number {
+  const cached = widthCache.get(text);
+  if (cached !== undefined) return cached;
+  if (!measureCtx) {
+    measureCtx = document.createElement('canvas').getContext('2d');
+    const family =
+      getComputedStyle(document.documentElement).getPropertyValue('--font-sans').trim() || 'sans-serif';
+    if (measureCtx) measureCtx.font = `600 ${LYRIC_FONT_PX}px ${family}`;
   }
-  // Matches 11.5px sans font metrics (tracking -0.015em) + compact px-0.5 padding
-  return Math.max(8, Math.round(w + 3));
+  const textWidth = measureCtx?.measureText(text).width ?? text.length * 6.5;
+  const width = Math.ceil(textWidth) + 4; // + px-0.5 on both sides
+  // Web fonts may still be loading on the first draw: only remember final widths
+  if (!document.fonts || document.fonts.status === 'loaded') widthCache.set(text, width);
+  return width;
 }
+
+const gapBefore = (cue: TimedLyricCue) => (cue.joinPrev ? SYLLABLE_GAP : WORD_GAP);
 
 interface PlacedLyricItem {
   cue: TimedLyricCue;
@@ -207,7 +221,7 @@ export function ScoreLyricsOverlay({
           const barItems: PlacedLyricItem[] = [];
           for (const cue of barCues) {
             const rawX = interpolateCueX(bar, cue);
-            const width = estimateSyllableWidth(cue.text);
+            const width = measureSyllableWidth(cue.text);
             // Center short syllables gently under the notehead while keeping left edge inside the bar
             const centeredLeft = Math.max(bar.x + 1, rawX - Math.min(8, Math.round(width * 0.35)));
             barItems.push({
@@ -224,7 +238,7 @@ export function ScoreLyricsOverlay({
           for (let i = 1; i < barItems.length; i++) {
             const prev = barItems[i - 1];
             const curr = barItems[i];
-            const gap = curr.cue.joinPrev ? 0.5 : 2;
+            const gap = gapBefore(curr.cue);
             const minLeft = prev.left + prev.width + gap;
             if (curr.left < minLeft) {
               curr.left = minLeft;
@@ -240,7 +254,7 @@ export function ScoreLyricsOverlay({
               // Compress internal inter-syllable slack inside the bar before nudging past barRight
               let packed = barItems[0].barLeft;
               for (let i = 0; i < barItems.length; i++) {
-                const gap = i === 0 ? 0 : barItems[i].cue.joinPrev ? 0 : 2;
+                const gap = i === 0 ? 0 : gapBefore(barItems[i].cue);
                 barItems[i].left = Math.min(barItems[i].left, Math.max(packed + gap, barItems[i].left - shift));
                 packed = barItems[i].left + barItems[i].width;
               }
@@ -262,7 +276,7 @@ export function ScoreLyricsOverlay({
         for (let i = 1; i < items.length; i++) {
           const prev = items[i - 1];
           const curr = items[i];
-          const gap = curr.cue.joinPrev ? 0.5 : 2;
+          const gap = gapBefore(curr.cue);
           const minLeft = prev.left + prev.width + gap;
           if (curr.left < minLeft) {
             curr.left = minLeft;
@@ -277,7 +291,7 @@ export function ScoreLyricsOverlay({
           for (let i = 1; i < items.length; i++) {
             const prev = items[i - 1];
             const curr = items[i];
-            const minLeft = prev.left + prev.width + 1;
+            const minLeft = prev.left + prev.width + gapBefore(curr.cue);
             if (curr.left < minLeft) {
               curr.left = minLeft;
             }

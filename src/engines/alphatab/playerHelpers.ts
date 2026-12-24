@@ -1,13 +1,13 @@
 import * as alphaTab from '@coderline/alphatab';
 import type { ClickKind, MetronomePattern, MetronomeSubdivision } from '../../lib/customMetronome';
 
-export interface BarPositionInfo {
+interface BarPositionInfo {
   barIndex: number;
   beatInBar: number;
   beatsPerBar: number;
 }
 
-export interface MetronomeSlot {
+interface MetronomeSlot {
   slotKey: string;
   kind: ClickKind;
 }
@@ -106,19 +106,12 @@ export function isLoopWrapDetected(params: {
   );
 }
 
-export function buildPreviewMidiFile(
-  midi: number,
-  program: number,
-  isPercussion: boolean
-): alphaTab.midi.MidiFile {
-  const channel = isPercussion ? 9 : 0;
+export function buildDrumPreviewMidiFile(midi: number): alphaTab.midi.MidiFile {
+  const channel = 9;
   const midiFile = new alphaTab.midi.MidiFile();
   midiFile.format = alphaTab.midi.MidiFileFormat.SingleTrackMultiChannel;
   midiFile.division = 960;
   midiFile.addEvent(new alphaTab.midi.TempoChangeEvent(0, 500000));
-  if (!isPercussion) {
-    midiFile.addEvent(new alphaTab.midi.ProgramChangeEvent(0, 0, channel, program));
-  }
   midiFile.addEvent(new alphaTab.midi.ControlChangeEvent(0, 0, channel, 7, 127));
   midiFile.addEvent(new alphaTab.midi.ControlChangeEvent(0, 0, channel, 11, 127));
   midiFile.addEvent(new alphaTab.midi.NoteOnEvent(0, 0, channel, midi, 115));

@@ -11,7 +11,7 @@ export interface PitchDetectionResult {
 
 export type BassTuningPresetId = '4-standard' | '4-drop-d' | '5-standard';
 
-export interface BassStringTarget {
+interface BassStringTarget {
   label: string;
   latin: string;
   midi: number;

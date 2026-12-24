@@ -34,16 +34,11 @@ import {
   inferSongGroupId,
   SONG_COMPLETENESS_META,
 } from '../lib/songTaxonomy';
-import {
-  buildLearnerPlayabilityProfile,
-  computeSongPlayability,
-  getPlayabilityTone,
-  SongPlayabilityResult,
-} from '../lib/songPlayability';
+import { songLevel } from '../lib/songCoach';
 import { GalluAvatar } from './GalluGuide';
 import { UnifiedBackupControls } from './UnifiedBackupControls';
 
-export interface BatchImportReport {
+interface BatchImportReport {
   sourceLabel: string;
   imported: number;
   duplicates: string[];
@@ -66,13 +61,14 @@ interface LibraryBrowserViewProps {
   onRestoreSong: (songId: string) => Promise<void>;
   onPermanentDeleteSong: (songId: string) => Promise<void>;
   onEmptyTrash: () => Promise<void>;
+  onDeleteAllSongs: () => Promise<void>;
   onImportBackupJson: (rawText: string) => Promise<void>;
   batchReport?: BatchImportReport | null;
   onDismissBatchReport?: () => void;
 }
 
 type GroupMode = 'folders' | 'style' | 'artist' | 'favorites' | 'trash';
-type SortMode = 'recent' | 'playable_desc' | 'title' | 'artist' | 'bpm_asc' | 'bpm_desc' | 'mastery';
+type SortMode = 'recent' | 'easy' | 'title' | 'artist' | 'bpm_asc' | 'bpm_desc' | 'mastery';
 type ContentFilter = 'all' | 'bass' | 'video' | 'lyrics';
 
 const MASTERY_LABELS: Record<SongMastery, string> = {
@@ -106,6 +102,7 @@ export function LibraryBrowserView({
   onRestoreSong,
   onPermanentDeleteSong,
   onEmptyTrash,
+  onDeleteAllSongs,
   onImportBackupJson,
   batchReport,
   onDismissBatchReport,
@@ -123,21 +120,14 @@ export function LibraryBrowserView({
   const [zipping, setZipping] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [confirmEmptyTrash, setConfirmEmptyTrash] = useState(false);
+  const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
   const [backupFeedback, setBackupFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const backupInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeSongs = useMemo(() => songs.filter((s) => !s.deletedAt), [songs]);
   const trashedSongs = useMemo(() => songs.filter((s) => Boolean(s.deletedAt)), [songs]);
 
-  const learnerProfile = useMemo(() => buildLearnerPlayabilityProfile(), [songs.length, activeLibrarySongId]);
-
-  const playabilityBySongId = useMemo(() => {
-    const m = new Map<string, SongPlayabilityResult>();
-    for (const s of songs) {
-      m.set(s.id, computeSongPlayability(s, learnerProfile));
-    }
-    return m;
-  }, [songs, learnerProfile]);
+  const levelBySongId = useMemo(() => new Map(songs.map((s) => [s.id, songLevel(s)])), [songs]);
 
   const folderNameMap = useMemo(() => {
     const m = new Map<string, string>();
@@ -216,10 +206,9 @@ export function LibraryBrowserView({
 
     return [...matched].sort((a, b) => {
       switch (sortMode) {
-        case 'playable_desc':
+        case 'easy':
           return (
-            (playabilityBySongId.get(b.id)?.percentPlayable ?? 0) -
-              (playabilityBySongId.get(a.id)?.percentPlayable ?? 0) ||
+            (levelBySongId.get(a.id) ?? 9) - (levelBySongId.get(b.id) ?? 9) ||
             a.title.localeCompare(b.title)
           );
         case 'title':
@@ -248,7 +237,7 @@ export function LibraryBrowserView({
     contentFilter,
     sortMode,
     folderNameMap,
-    playabilityBySongId,
+    levelBySongId,
   ]);
 
   function resetAllFilters() {
@@ -611,6 +600,55 @@ export function LibraryBrowserView({
             <span className="font-mono text-[11px] tabular-nums">{trashedSongs.length}</span>
           </button>
 
+          {songs.length > 0 &&
+            (confirmDeleteAll ? (
+              <div className="space-y-2 rounded-lg border border-red-500/40 bg-red-500/10 p-2.5 text-[11px] text-red-100">
+                <p>
+                  Supprimer définitivement {songs.length} morceau(x), corbeille comprise ? Impossible à
+                  annuler. Ta progression dans le parcours est conservée.
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={bulkBusy}
+                    onClick={async () => {
+                      setBulkBusy(true);
+                      try {
+                        await onDeleteAllSongs();
+                      } catch (err) {
+                        setBackupFeedback({
+                          kind: 'err',
+                          text: `Suppression impossible : ${err instanceof Error ? err.message : String(err)}`,
+                        });
+                      } finally {
+                        setBulkBusy(false);
+                        setConfirmDeleteAll(false);
+                      }
+                    }}
+                    className="rounded-md bg-red-600 px-2.5 py-1 font-semibold text-white hover:bg-red-500 disabled:opacity-50"
+                  >
+                    Tout supprimer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteAll(false)}
+                    className="rounded-md border border-[#2b253d] bg-[#161320] px-2.5 py-1 text-[#ede9f5]"
+                  >
+                    Annuler
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteAll(true)}
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-red-300 hover:bg-red-500/10"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Vider la bibliothèque
+              </button>
+            ))}
+
           <div className="grid grid-cols-1 gap-1.5 pt-1">
             <button
               type="button"
@@ -657,7 +695,8 @@ export function LibraryBrowserView({
               Bibliothèque + Parcours + Progression
             </p>
             <UnifiedBackupControls
-              onRestored={(msg) => setBackupFeedback({ kind: 'ok', text: msg })}
+              // Recharger est indispensable : l'écran garde sinon l'ancienne progression et l'écrit par-dessus la copie reprise.
+              onRestored={() => window.location.reload()}
             />
           </div>
         </div>
@@ -804,7 +843,7 @@ export function LibraryBrowserView({
               <option value="artist">Tri : Artiste (A–Z)</option>
               <option value="mastery">Tri : En travail d’abord</option>
               <option value="bpm_asc">Tri : BPM croissant</option>
-              <option value="playable_desc">Tri : % jouable (décroissant)</option>
+              <option value="easy">Tri : Facile d’abord</option>
               <option value="bpm_desc">Tri : BPM décroissant</option>
             </select>
 
@@ -977,7 +1016,7 @@ export function LibraryBrowserView({
               {groupMode === 'trash'
                 ? 'La corbeille est vide'
                 : activeSongs.length === 0
-                ? 'Bibliothèque prête pour vos nouveaux morceaux'
+                ? 'Bibliothèque prête pour tes nouveaux morceaux'
                 : 'Aucun morceau dans cette sélection'}
             </p>
             <p className="mt-1 text-xs text-[#8f86a8]">
@@ -985,7 +1024,7 @@ export function LibraryBrowserView({
                 ? 'Essaie de réinitialiser les filtres pour afficher toute ta bibliothèque.'
                 : groupMode === 'trash'
                 ? 'Les partitions supprimées peuvent être restaurées depuis cet espace.'
-                : 'Cliquez sur « Importer » en haut à droite pour ajouter un morceau Songsterr (.har / .json) ou une partition locale (.gp, .musicxml, .atx).'}
+                : 'Clique sur « Importer » en haut à droite pour ajouter un morceau Songsterr (.har / .json) ou une partition locale (.gp, .musicxml, .atx).'}
             </p>
             {hasActiveFilters ? (
               <button
@@ -1011,13 +1050,7 @@ export function LibraryBrowserView({
               const technique = inferBassTechnique(song);
               const techniqueMeta = BASS_TECHNIQUE_META[technique];
               const dims = inferDifficultyDimensions(song);
-              const playability = playabilityBySongId.get(song.id) ?? computeSongPlayability(song, learnerProfile);
-              const playTone = getPlayabilityTone(playability.percentPlayable);
-              const bd = playability.breakdown;
-              const playTitle = `Difficulté : ${bd.difficultyScore}% · Tempo : ${bd.tempoScore}% (${bd.effectiveSongBpm} / ${bd.comfortableBpm} BPM confort) · Techniques & Gammes : ${bd.techniquesScore}% (${bd.scalesMasteredCount} gamme(s))` +
-                (playability.isExactFromScore
-                  ? ` — ${playability.playableBars} jouables, ${playability.partialBars} partielles, ${playability.hardBars} difficiles.`
-                  : '');
+              const level = levelBySongId.get(song.id) ?? null;
               return (
                 <div
                   key={song.id}
@@ -1094,30 +1127,8 @@ export function LibraryBrowserView({
                       </div>
 
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px]">
-                        <span
-                          className={`inline-flex items-center gap-1.5 rounded border px-1.5 py-0.5 font-semibold tabular-nums ${playTone.badgeCls}`}
-                          title={playTitle}
-                        >
-                          <span>{playability.percentPlayable}% jouable</span>
-                          <span className="h-1 w-9 overflow-hidden rounded-full bg-black/40">
-                            <span
-                              className={`block h-full ${playTone.barCls}`}
-                              style={{ width: `${playability.percentPlayable}%` }}
-                            />
-                          </span>
-                          {playability.isExactFromScore && (
-                            <span className="font-normal opacity-80">
-                              ({playability.playableBars}/{playability.totalBars} m.)
-                            </span>
-                          )}
-                        </span>
-                        {playability.bestPlayableRange && playability.percentPlayable < 100 && (
-                          <span
-                            className="rounded border border-[#2b253d] bg-[#161320] px-1.5 py-0.5 text-[#cfc6e6]"
-                            title="Plus longue séquence continue accessible dès maintenant"
-                          >
-                            Zone facile : m.{playability.bestPlayableRange.startBar}–{playability.bestPlayableRange.endBar}
-                          </span>
+                        {level !== null && (
+                          <span className="rounded border border-[#2b253d] bg-[#161320] px-1.5 py-0.5 font-semibold text-white">{['Facile', 'Moyen', 'Rapide'][level]}</span>
                         )}
                         <span className={`rounded border px-1.5 py-0.5 font-medium ${completenessMeta.toneClass}`}>
                           {completenessMeta.shortLabel}

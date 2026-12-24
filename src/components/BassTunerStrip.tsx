@@ -1,5 +1,5 @@
 import * as alphaTab from '@coderline/alphatab';
-import { AlertCircle, CheckCircle2, Mic, MicOff, X } from 'lucide-react';
+import { Mic, MicOff } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BASS_TUNING_PRESETS,
@@ -16,7 +16,7 @@ interface BassTunerStripProps {
   open: boolean;
   expectedNote: alphaTab.model.Note | null;
   isRest: boolean;
-  onClose: () => void;
+  onClose?: () => void;
   onLiveMatchChange?: (status: LiveNoteMatchStatus, detectedMidi: number | null) => void;
 }
 
@@ -164,7 +164,7 @@ export function BassTunerStrip({
         const msg = err instanceof Error ? err.message : String(err);
         if (/denied|notallowed|permission/i.test(msg)) {
           setPermissionError(
-            "Accès au microphone refusé. Autorisez l'entrée audio dans votre navigateur pour accorder votre basse."
+            "Accès au microphone refusé. Autorise l'entrée audio dans ton navigateur pour accorder ta basse."
           );
         } else {
           setPermissionError(`Impossible d'ouvrir l'entrée audio : ${msg}`);
@@ -202,21 +202,21 @@ export function BassTunerStrip({
       return {
         status: 'idle',
         headline: 'Écoute inactive',
-        detail: 'Activez le micro ou votre interface audio',
+        detail: 'Active le micro ou ton interface audio',
       };
     }
     if (!expectedInfo) {
       return {
         status: 'listening',
         headline: 'En attente de note',
-        detail: 'Jouez une corde à vide pour accorder ou lancez le morceau',
+        detail: 'Joue une corde à vide pour l’accorder, ou lance le morceau',
       };
     }
     if (!pitch) {
       return {
         status: 'listening',
         headline: `Attendue : ${expectedInfo.fullIntl} (${expectedInfo.fullLatin})`,
-        detail: 'Jouez la note sur votre basse…',
+        detail: 'Joue la note sur ta basse…',
       };
     }
 
@@ -225,7 +225,7 @@ export function BassTunerStrip({
       return {
         status: 'listening',
         headline: `Signal incertain (${confidencePct}%)`,
-        detail: `Attendue : ${expectedInfo.fullIntl} (${expectedInfo.fullLatin}) · Jouez la note plus franchement`,
+        detail: `Attendue : ${expectedInfo.fullIntl} (${expectedInfo.fullLatin}) · Joue la note plus franchement`,
       };
     }
 
@@ -253,205 +253,89 @@ export function BassTunerStrip({
   if (!open) return null;
 
   const nearestString = pitch ? findNearestStringTarget(pitch.frequencyHz, tuningPreset) : null;
-  const presetStrings = BASS_TUNING_PRESETS[tuningPreset].strings;
-  const clampedCents = pitch ? Math.max(-50, Math.min(50, pitch.cents)) : 0;
+  const strings = [...BASS_TUNING_PRESETS[tuningPreset].strings].sort((a, b) => a.midi - b.midi);
+  const cents = pitch ? Math.max(-50, Math.min(50, pitch.cents)) : 0;
   const isInTune = Boolean(pitch && Math.abs(pitch.cents) <= 6);
-  const tuningStateLabel = !pitch
-    ? 'Jouez une corde…'
+  const advice = !isListening
+    ? 'Active le micro, puis joue une corde à la fois.'
+    : !pitch
+    ? 'Joue une corde…'
     : isInTune
-    ? 'Accordé (Juste)'
+    ? 'C’est juste.'
     : pitch.cents < 0
-    ? `Trop bas (${pitch.cents} cents)`
-    : `Trop haut (+${pitch.cents} cents)`;
+    ? 'Trop bas : tends un peu la corde.'
+    : 'Trop haut : détends un peu la corde.';
 
   return (
-    <section
-      aria-label="Accordeur de basse et détection en direct"
-      className="rounded-xl border border-[#2b253d] bg-[#161320] p-4 text-[#ede9f5]"
-    >
-      {/* Barre supérieure compacte */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2b253d] pb-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => (isListening ? stopListening() : void startListening())}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-              isListening
-                ? 'bg-[#663399] text-white hover:bg-[#7b42b5]'
-                : 'border border-[#663399] bg-[#663399]/20 text-[#e3d1f7] hover:bg-[#663399]/35'
-            }`}
-          >
-            {isListening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
-            {isListening ? 'Couper le micro' : 'Activer le micro'}
-          </button>
+    <section aria-label="Accordeur" className="card">
+      <div className="flex flex-wrap items-center gap-5">
+        <div className="flex h-20 w-24 shrink-0 items-center justify-center rounded-xl bg-bg text-[30px] font-bold text-white">
+          {pitch ? pitch.note.fullLatin : '—'}
+        </div>
+        <div className="min-w-56 flex-1">
+          <p role="status" className={`text-[18px] font-semibold ${isInTune ? 'text-success' : 'text-white'}`}>{advice}</p>
+          <div className="relative mt-3 h-3 rounded-full bg-bg" aria-hidden="true">
+            <span className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-control" />
+            {pitch && (
+              <span
+                className={`absolute top-1/2 h-5 w-3 -translate-x-1/2 -translate-y-1/2 rounded ${isInTune ? 'bg-success' : 'bg-accent-ink'}`}
+                style={{ left: `${50 + cents * 0.9}%` }}
+              />
+            )}
+          </div>
+          <p className="mt-3 flex flex-wrap gap-x-5 text-base text-muted">
+            {strings.map((str) => (
+              <span key={str.label} className={nearestString?.midi === str.midi ? 'font-semibold text-white underline underline-offset-4' : ''}>
+                {str.latin.replace(/\d/, '')}
+              </span>
+            ))}
+          </p>
+        </div>
+      </div>
 
+      <div className="mt-5 flex flex-wrap items-center gap-2">
+        <button type="button" className="btn btn-secondary" onClick={() => (isListening ? stopListening() : void startListening())}>
+          {isListening ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+          {isListening ? 'Couper le micro' : 'Activer le micro'}
+        </button>
+        {onClose && (
+          <button type="button" className="btn btn-quiet" onClick={() => { stopListening(); onClose(); }}>Fermer</button>
+        )}
+      </div>
+
+      {expectedInfo && isListening && (
+        <p className={`mt-4 text-base ${liveMatch.status === 'match' ? 'text-success' : liveMatch.status === 'mismatch' ? 'text-warning' : 'text-muted'}`}>
+          {liveMatch.headline}. {liveMatch.detail}
+        </p>
+      )}
+      {permissionError && <p className="mt-4 text-base text-warning">{permissionError}</p>}
+
+      <details className="mt-3 text-base text-muted">
+        <summary className="inline-flex min-h-11 cursor-pointer items-center text-accent-ink">Autre accordage ou autre micro</summary>
+        <div className="flex flex-wrap gap-3">
+          <select aria-label="Accordage" value={tuningPreset} onChange={(e) => setTuningPreset(e.target.value as BassTuningPresetId)} className="min-h-11 rounded-lg border border-control bg-bg px-3 text-base text-white">
+            <option value="4-standard">4 cordes : Mi La Ré Sol</option>
+            <option value="4-drop-d">4 cordes : Ré La Ré Sol</option>
+            <option value="5-standard">5 cordes</option>
+          </select>
           {audioDevices.length > 1 && (
             <select
+              aria-label="Micro"
               value={selectedDeviceId}
               onChange={(e) => {
-                const nextId = e.target.value;
-                setSelectedDeviceId(nextId);
-                if (isListening) {
-                  void startListening(nextId);
-                }
+                setSelectedDeviceId(e.target.value);
+                if (isListening) void startListening(e.target.value);
               }}
-              aria-label="Source audio d'entrée"
-              className="max-w-[220px] truncate rounded-lg border border-[#2b253d] bg-[#0d0b12] px-2.5 py-1.5 text-xs text-[#ede9f5]"
+              className="min-h-11 max-w-full rounded-lg border border-control bg-bg px-3 text-base text-white"
             >
-              <option value="">Entrée audio par défaut</option>
-              {audioDevices.map((dev, i) => (
-                <option key={dev.deviceId || i} value={dev.deviceId}>
-                  {dev.label || `Entrée audio ${i + 1}`}
-                </option>
+              <option value="">Micro par défaut</option>
+              {audioDevices.map((dev, k) => (
+                <option key={dev.deviceId || k} value={dev.deviceId}>{dev.label || `Micro ${k + 1}`}</option>
               ))}
             </select>
           )}
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-lg border border-[#2b253d] bg-[#0d0b12]/80 p-1">
-            {(['4-standard', '4-drop-d', '5-standard'] as BassTuningPresetId[]).map((presetId) => (
-              <button
-                key={presetId}
-                type="button"
-                onClick={() => setTuningPreset(presetId)}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                  tuningPreset === presetId
-                    ? 'bg-[#663399] text-white'
-                    : 'text-[#a39bb8] hover:text-white'
-                }`}
-              >
-                {presetId === '4-standard'
-                  ? '4 cordes'
-                  : presetId === '4-drop-d'
-                  ? 'Drop D'
-                  : '5 cordes'}
-              </button>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              stopListening();
-              onClose();
-            }}
-            className="rounded-lg border border-[#2b253d] p-1.5 text-[#a39bb8] hover:text-white"
-            aria-label="Fermer l'accordeur"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-
-      {permissionError && (
-        <p className="mt-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-          {permissionError}
-        </p>
-      )}
-
-      {/* Corps en 2 zones : Accordeur de précision + Comparaison temps réel */}
-      <div className="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-center">
-        {/* Zone 1 : Accordeur chromatique basse */}
-        <div className="flex flex-wrap items-center gap-4 lg:col-span-7">
-          <div className="flex h-14 w-20 shrink-0 flex-col items-center justify-center rounded-lg border border-[#2b253d] bg-[#0d0b12]">
-            {pitch ? (
-              <>
-                <span className="font-['Outfit'] text-xl font-bold leading-none text-white tabular-nums">
-                  {pitch.note.fullIntl}
-                </span>
-                <span className="mt-0.5 text-[11px] text-[#c9a7eb]">{pitch.note.fullLatin}</span>
-              </>
-            ) : (
-              <span className="font-mono text-sm text-[#7c7396]">—</span>
-            )}
-          </div>
-
-          <div className="min-w-[200px] flex-1 space-y-1.5">
-            <div className="flex items-center justify-between text-xs">
-              <span
-                className={`font-medium ${
-                  !pitch
-                    ? 'text-[#8f86a8]'
-                    : isInTune
-                    ? 'text-emerald-300'
-                    : 'text-amber-300'
-                }`}
-              >
-                {tuningStateLabel}
-              </span>
-              <span className="font-mono text-[#a39bb8] tabular-nums">
-                {pitch
-                  ? `${pitch.frequencyHz.toFixed(1)} Hz · ${Math.round(pitch.confidence * 100)}%`
-                  : '30 – 450 Hz'}
-              </span>
-            </div>
-
-            {/* Jauge de déviation en cents (-50 à +50) */}
-            <div className="relative h-2.5 overflow-hidden rounded-full border border-[#2b253d] bg-[#0d0b12]">
-              <div className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-[#5c5375]" />
-              <div
-                className={`absolute top-1/2 h-3.5 w-2.5 rounded-sm transition-[left,opacity] duration-75 ${
-                  !pitch
-                    ? 'opacity-0'
-                    : isInTune
-                    ? 'bg-emerald-400'
-                    : 'bg-[#c9a7eb]'
-                }`}
-                style={{
-                  left: `${50 + clampedCents * 0.9}%`,
-                  transform: 'translate3d(-50%, -50%, 0)',
-                }}
-              />
-            </div>
-
-            {/* Repères cordes */}
-            <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
-              {presetStrings.map((str) => {
-                const isClosest = nearestString?.midi === str.midi;
-                return (
-                  <span
-                    key={str.label}
-                    className={`font-mono tabular-nums ${
-                      isClosest
-                        ? 'font-semibold text-[#e3d1f7] underline decoration-[#663399] decoration-2 underline-offset-4'
-                        : 'text-[#7c7396]'
-                    }`}
-                  >
-                    {str.label} ({str.hz.toFixed(1)} Hz)
-                  </span>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        {/* Zone 2 : Détection live par rapport à la partition */}
-        <div className="flex items-center gap-3 border-t border-[#2b253d] pt-3 lg:col-span-5 lg:border-t-0 lg:border-l lg:pl-4 lg:pt-0">
-          {liveMatch.status === 'match' ? (
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" />
-          ) : liveMatch.status === 'mismatch' ? (
-            <AlertCircle className="h-5 w-5 shrink-0 text-amber-400" />
-          ) : (
-            <Mic className="h-5 w-5 shrink-0 text-[#c9a7eb]" />
-          )}
-
-          <div className="min-w-0">
-            <p
-              className={`text-sm font-semibold ${
-                liveMatch.status === 'match'
-                  ? 'text-emerald-300'
-                  : liveMatch.status === 'mismatch'
-                  ? 'text-amber-300'
-                  : 'text-white'
-              }`}
-            >
-              {liveMatch.headline}
-            </p>
-            <p className="mt-0.5 text-xs text-[#a39bb8] tabular-nums">{liveMatch.detail}</p>
-          </div>
-        </div>
-      </div>
+      </details>
     </section>
   );
 }

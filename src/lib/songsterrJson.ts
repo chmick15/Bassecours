@@ -1,7 +1,7 @@
 /** Convert Songsterr JSON / Bass_Cours JSON export into rich MusicXML understood by alphaTab. */
-export type Fraction = [number, number];
+type Fraction = [number, number];
 
-export interface SongsterrNote {
+interface SongsterrNote {
   fret?: number;
   string?: number;
   rest?: boolean;
@@ -17,7 +17,7 @@ export interface SongsterrNote {
   letRing?: boolean;
 }
 
-export interface SongsterrBeat {
+interface SongsterrBeat {
   notes?: SongsterrNote[];
   duration?: Fraction;
   dots?: number;
@@ -34,7 +34,7 @@ export interface SongsterrBeat {
   chord?: { text?: string };
 }
 
-export interface SongsterrMeasure {
+interface SongsterrMeasure {
   voices?: Array<{ beats?: SongsterrBeat[] }>;
   signature?: [number, number];
   marker?: { text?: string };
@@ -199,7 +199,7 @@ export function getLocalTabToYtTempoRatio(
   return Math.max(0.65, Math.min(1.5, Math.round(raw * 1000) / 1000));
 }
 
-export interface VideoSyncAudit {
+interface VideoSyncAudit {
   confidence: 'high' | 'medium' | 'manual_required' | 'missing';
   label: string;
   anchorCount: number;
@@ -300,7 +300,7 @@ export function auditVideoSyncPoints(
   };
 }
 
-export interface SongsterrLyricLine {
+interface SongsterrLyricLine {
   offset?: number;
   text?: string;
 }
@@ -343,157 +343,45 @@ export interface SongsterrExportFile {
   tracks: SongsterrTrack[];
 }
 
-export function parseBarRange(barRange?: string): { startBar: number; endBar: number } | null {
-  if (!barRange) return null;
-  const m = barRange.match(/(\d+)\s*[–-]\s*(\d+)/);
-  if (m) {
-    const a = Number(m[1]);
-    const b = Number(m[2]);
-    if (a >= 1 && b >= a) return { startBar: a, endBar: b };
-  }
-  const single = barRange.match(/(\d+)/);
-  if (single) {
-    const n = Number(single[1]);
-    if (n >= 1) return { startBar: n, endBar: n };
-  }
-  return null;
+/** Counts real (non-rest) notes of a track's main voice. */
+function countTrackNotes(t: SongsterrTrack): number {
+  return (t.measures ?? []).reduce(
+    (sum, m) =>
+      sum +
+      (m?.voices?.[0]?.beats ?? []).reduce(
+        (bs, b) =>
+          bs + (b.notes ?? []).filter((n) => n && !n.rest && typeof n.fret === 'number').length,
+        0
+      ),
+    0
+  );
 }
 
 /**
- * Slices ALL tracks (bass, drums, guitars, keys, vocals) of a SongsterrExportFile
- * to the 1-indexed inclusive range [startBar, endBar], carrying forward active
- * time signature so odd-meter songs like Money (7/4) stay exact.
+ * True when the open strings (highest first, MIDI) belong to an actual bass guitar.
+ * A guitar pitched one octave down to imitate a bass (e.g. E C# A E A E, 6 strings) is NOT one:
+ * a real 6-string bass goes down to around B0 (MIDI 23).
  */
-export function sliceSongsterrJsonToBars(
-  source: SongsterrExportFile,
-  startBar: number,
-  endBar: number,
-  maxTracks = 8
-): SongsterrExportFile | null {
-  const sIdx = Math.max(0, startBar - 1);
-  const eIdx = Math.max(sIdx + 1, endBar);
-  if (!Array.isArray(source.tracks) || source.tracks.length === 0) return null;
+export function isRealBassTuning(tuning?: number[] | null): boolean {
+  if (!tuning || tuning.length < 4 || tuning.length > 6) return false;
+  const lowest = Math.min(...tuning);
+  const highest = Math.max(...tuning);
+  return highest <= 50 && lowest <= (tuning.length === 6 ? 24 : 33);
+}
 
-  // Keep bass, drums, vocals, and up to a few main harmonic instruments so alphaTab renders cleanly & fast
-  const noteCountOf = (t: SongsterrTrack) =>
-    (t.measures ?? []).reduce(
-      (acc, m) =>
-        acc +
-        (m.voices?.[0]?.beats ?? []).reduce(
-          (bAcc, b) =>
-            bAcc +
-            (b.notes ?? []).filter(
-              (n) => n && !n.rest && typeof n.fret === 'number'
-            ).length,
-          0
-        ),
-      0
-    );
-
-  const scoreTrack = (t: SongsterrTrack) => {
+/** Picks the track a bassist should read: a real bass first, then the busiest bass-like part. */
+export function pickBassTrack(tracks: SongsterrTrack[]): SongsterrTrack | null {
+  const rank = (t: SongsterrTrack) => {
+    const notes = countTrackNotes(t);
     const id = t.instrumentId ?? -1;
-    const text = `${t.instrument ?? ''} ${t.name ?? ''}`;
-    if (id >= 33 && id <= 37) {
-      const is4Str = t.tuning?.length === 4;
-      return 100000 + (is4Str ? 10000 : 0) + noteCountOf(t);
-    }
-    if ((id >= 32 && id <= 39) || /bass|basse|stingray/i.test(text)) {
-      return 50000 + noteCountOf(t);
-    }
-    if (trackIsDrums(t)) return 40000;
-    if (/vocal|voice|chant|lead|melody/i.test(text)) return 30000;
-    if ((id >= 0 && id <= 31) || /guitar|guitare|piano|key|organ|clav|synth/i.test(text)) return 20000;
-    return 10000;
+    return (
+      (notes > 0 ? 1e8 : 0) +
+      (isRealBassTuning(t.tuning) ? 1e7 : 0) +
+      (id >= 33 && id <= 37 ? 1e6 : 0) +
+      notes
+    );
   };
-
-  // Deduplicate keeping at least 1 real bass + 1 drums + harmonic highlights
-  const ranked = [...source.tracks]
-    .filter((t) => Array.isArray(t.measures) && t.measures.length > sIdx)
-    .sort((a, b) => scoreTrack(b) - scoreTrack(a));
-
-  // Keep up to maxTracks, guaranteeing best bass track and drums if present
-  const picked: SongsterrTrack[] = [];
-  const used = new Set<SongsterrTrack>();
-  const firstBass = ranked.find((t) => trackIsBass(t));
-  if (firstBass) { picked.push(firstBass); used.add(firstBass); }
-  const firstDrums = ranked.find((t) => !used.has(t) && trackIsDrums(t));
-  if (firstDrums) { picked.push(firstDrums); used.add(firstDrums); }
-  for (const t of ranked) {
-    if (picked.length >= maxTracks) break;
-    if (!used.has(t)) { picked.push(t); used.add(t); }
-  }
-  if (picked.length === 0) return null;
-
-  let effectiveSig: [number, number] = source.song.timeSignature ?? [4, 4];
-  const refMeasures = picked[0].measures ?? [];
-  for (let i = 0; i <= Math.min(sIdx, refMeasures.length - 1); i++) {
-    const sig = refMeasures[i]?.signature;
-    if (Array.isArray(sig) && sig.length === 2) {
-      effectiveSig = [sig[0], sig[1]];
-    }
-  }
-
-  // Compute effective active tempo at sIdx across all tracks so sliced excerpts
-  // (e.g. Otherside m.95 at 124 BPM, Money m.21 at 124 BPM) keep their true BPM!
-  let effectiveTempo = source.song.tempoBpm ?? 120;
-  const allTempos = source.tracks
-    .flatMap((t) => t.automations?.tempo ?? [])
-    .filter((tc) => typeof tc.measure === 'number' && typeof tc.bpm === 'number' && tc.bpm > 10)
-    .sort((a, b) => (a.measure ?? 0) - (b.measure ?? 0));
-  for (const tc of allTempos) {
-    if ((tc.measure ?? 0) <= sIdx && tc.bpm) {
-      effectiveTempo = Math.round(tc.bpm);
-    }
-  }
-  const reindexedTempos: Array<{ measure?: number; position?: number; bpm?: number }> = [
-    { measure: 0, position: 0, bpm: effectiveTempo },
-  ];
-  const seenTempoBar = new Set<number>([0]);
-  for (const tc of allTempos) {
-    const mIdx = tc.measure ?? 0;
-    if (mIdx > sIdx && mIdx < Math.min(eIdx, refMeasures.length) && tc.bpm) {
-      const rel = mIdx - sIdx;
-      if (!seenTempoBar.has(rel)) {
-        seenTempoBar.add(rel);
-        reindexedTempos.push({ measure: rel, position: tc.position ?? 0, bpm: Math.round(tc.bpm) });
-      }
-    }
-  }
-
-  const slicedTracks: SongsterrTrack[] = picked.map((t, ti) => {
-    const ms = t.measures ?? [];
-    const slice = ms.slice(sIdx, Math.min(eIdx, ms.length)).map((m, idx) => {
-      if (idx === 0) {
-        return {
-          ...m,
-          signature: m.signature ?? effectiveSig,
-          repeatStart: false,
-          repeat: undefined,
-          alternateEnding: undefined,
-        };
-      }
-      return { ...m, repeatStart: false, repeat: undefined, alternateEnding: undefined };
-    });
-    return {
-      ...t,
-      newLyrics: undefined,
-      automations: ti === 0 ? { ...t.automations, tempo: reindexedTempos } : { ...t.automations, tempo: [] },
-      measures: slice,
-    };
-  });
-
-  if (slicedTracks[0].measures!.length === 0) return null;
-
-  return {
-    ...source,
-    song: {
-      ...source.song,
-      title: `${source.song.title} (m.${startBar}–${endBar})`,
-      tempoBpm: effectiveTempo,
-      timeSignature: effectiveSig,
-    },
-    tracks: slicedTracks,
-  };
+  return tracks.filter(trackIsBass).sort((a, b) => rank(b) - rank(a))[0] ?? null;
 }
 
 const DIV = 960;
@@ -505,7 +393,7 @@ function ticksOf(f?: Fraction): number {
   return Array.isArray(f) && f[1] ? Math.max(1, Math.round((f[0] / f[1]) * DIV * 4)) : DIV;
 }
 
-export interface MeasureEffectiveTiming {
+interface MeasureEffectiveTiming {
   declaredSig: [number, number];
   declaredTicks: number;
   effectiveTicks: number;
@@ -519,7 +407,7 @@ export interface MeasureEffectiveTiming {
  * marks the measure as MusicXML implicit="yes" with its actual duration so single-rest
  * tracks (Bass/Drums/Vocals) are never stretched past the rest of the band.
  */
-export function computeMeasureEffectiveTicks(
+function computeMeasureEffectiveTicks(
   tracks: SongsterrTrack[],
   measureCount: number,
   fallbackSig: [number, number] = [4, 4]
@@ -875,8 +763,9 @@ function trackIsDrums(t: SongsterrTrack): boolean {
 }
 
 function trackIsBass(t: SongsterrTrack): boolean {
+  if (trackIsDrums(t) || t.isVocalTrack) return false;
   return (
-    /bass|basse/i.test(`${t.instrument ?? ''} ${t.name ?? ''}`) ||
+    /bass(?!oon)|stingray/i.test(`${t.instrument ?? ''} ${t.name ?? ''}`) ||
     (t.instrumentId !== undefined && t.instrumentId >= 32 && t.instrumentId <= 39)
   );
 }

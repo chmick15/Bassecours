@@ -1,4 +1,4 @@
-export interface VerifiedExternalResource {
+interface VerifiedExternalResource {
   id: string;
   kind: 'backing_track' | 'tutorial_video' | 'theory_page' | 'tool';
   title: string;
@@ -14,8 +14,8 @@ export interface VerifiedExternalResource {
 }
 
 /**
- * Exact 13 verified non-Songsterr resources sourced from https://github.com/chmick15/bass/blob/main/data/ressources.json
- * (checked HTTP 200 / oEmbed YouTube on 2026-12-16). Zero fabricated URLs.
+ * Links sourced from https://github.com/chmick15/bass/blob/main/data/ressources.json
+ * (pages checked on 2026-12-16 and again on 2026-12-24).
  */
 export const VERIFIED_BACKING_TRACKS: VerifiedExternalResource[] = [
   {
@@ -27,8 +27,8 @@ export const VERIFIED_BACKING_TRACKS: VerifiedExternalResource[] = [
     youtubeVideoId: 'myWN5ycM1NA',
     keySignature: 'La mineur (Am)',
     style: 'Funk',
-    linkedWeeks: [5, 6, 8],
-    practicePrompt: 'Verrouille La (corde E case 5) avec la grosse caisse puis ajoute quinte/octave et 1 note d’approche chromatique.',
+    linkedWeeks: [5, 14, 25],
+    practicePrompt: 'Joue La (case 5, corde de Mi) en même temps que la grosse caisse, puis ajoute la quinte, l’octave et une note d’approche.',
     verifiedNote: 'oEmbed YouTube vérifié le 2026-12-16 (titre et auteur confirmés)',
     sourceRef: 'github.com/chmick15/bass',
   },
@@ -41,7 +41,7 @@ export const VERIFIED_BACKING_TRACKS: VerifiedExternalResource[] = [
     youtubeVideoId: 'zXGE7u59eP0',
     keySignature: 'Ré mineur (Dm)',
     style: 'Blues',
-    linkedWeeks: [14, 15],
+    linkedWeeks: [5, 9],
     practicePrompt: 'Travaille la pentatonique mineure de Ré avec de longs silences entre chaque phrase (3 notes suffisent).',
     verifiedNote: 'oEmbed YouTube vérifié le 2026-12-16 (titre et auteur confirmés)',
     sourceRef: 'github.com/chmick15/bass',
@@ -55,8 +55,8 @@ export const VERIFIED_BACKING_TRACKS: VerifiedExternalResource[] = [
     youtubeVideoId: 'UuRjSlEpa5c',
     keySignature: 'Ré dorien (D Dorian)',
     style: 'Jazz-Funk',
-    linkedWeeks: [17, 18, 25, 26],
-    practicePrompt: 'Alterne fondamentales, sixte majeure (Si) et ghost notes en doubles croches détendues.',
+    linkedWeeks: [25],
+    practicePrompt: 'Alterne la fondamentale, le 6e degré (Si) et des notes fantômes, en doubles croches détendues.',
     verifiedNote: 'oEmbed YouTube vérifié le 2026-12-16 (titre et auteur confirmés)',
     sourceRef: 'github.com/chmick15/bass',
   },
@@ -69,7 +69,7 @@ export const VERIFIED_BACKING_TRACKS: VerifiedExternalResource[] = [
     youtubeVideoId: 'FjOkOudrvWM',
     keySignature: 'Mi mineur (Em)',
     style: 'Groove / Soul',
-    linkedWeeks: [19, 20],
+    linkedWeeks: [10, 18],
     practicePrompt: 'Crée un motif de 2 mesures répétable avec un léger vibrato sur les notes longues.',
     verifiedNote: 'oEmbed YouTube vérifié le 2026-12-16 (titre et auteur confirmés)',
     sourceRef: 'github.com/chmick15/bass',
@@ -83,8 +83,8 @@ export const VERIFIED_BACKING_TRACKS: VerifiedExternalResource[] = [
     youtubeVideoId: 'gYCWqEv8prs',
     keySignature: 'Blues 12 mesures',
     style: 'Shuffle Blues',
-    linkedWeeks: [21, 22],
-    practicePrompt: 'Joue une grille blues 12 mesures en triolets/shuffle en visant le changement I → IV → V.',
+    linkedWeeks: [13],
+    practicePrompt: 'Joue une grille de blues de 12 mesures en shuffle. Vise les changements d’accord : I, IV, puis V.',
     verifiedNote: 'oEmbed YouTube vérifié le 2026-12-16 (titre et auteur confirmés)',
     sourceRef: 'github.com/chmick15/bass',
   },
@@ -97,90 +97,9 @@ export const VERIFIED_BACKING_TRACKS: VerifiedExternalResource[] = [
     youtubeVideoId: 'V3yuBPaPeKw',
     keySignature: 'Sol majeur (G)',
     style: 'Salsa / Tumbao',
-    linkedWeeks: [23],
+    linkedWeeks: [24],
     practicePrompt: 'Travaille la syncope anticipée du tumbao (temps 2& et 4) au métronome lent puis au tempo.',
     verifiedNote: 'oEmbed YouTube vérifié le 2026-12-16 (titre et auteur confirmés)',
-    sourceRef: 'github.com/chmick15/bass',
-  },
-];
-
-export const VERIFIED_COMPLEMENTARY_RESOURCES: VerifiedExternalResource[] = [
-  {
-    id: 'res-thomann-slap-pop',
-    kind: 'tutorial_video',
-    title: 'Thomann — Slap & pop : technique pour débutants',
-    author: 'Thomann',
-    url: 'https://www.youtube.com/watch?v=ZihTfk2vYYI',
-    youtubeVideoId: 'ZihTfk2vYYI',
-    linkedWeeks: [16, 17, 18],
-    practicePrompt: 'Geste lent du pouce (rebond, pas frappe écrasée) en alternant Mi grave et octave sur Ré/Sol.',
-    verifiedNote: 'oEmbed YouTube vérifié le 2026-12-16 (titre et auteur confirmés)',
-    sourceRef: 'github.com/chmick15/bass',
-  },
-  {
-    id: 'res-studybass-12bar-blues',
-    kind: 'theory_page',
-    title: 'StudyBass — La forme blues 12 mesures',
-    author: 'Andrew Pouska',
-    url: 'https://www.studybass.com/lessons/blues-bass/the-12-bar-blues-form/',
-    linkedWeeks: [21],
-    practicePrompt: 'Comprends les degrés I–IV–V de la grille blues avant de jouer sur le backing track shuffle.',
-    verifiedNote: 'HTTP 200 vérifié le 2026-12-16',
-    sourceRef: 'github.com/chmick15/bass',
-  },
-  {
-    id: 'res-omt-blues',
-    kind: 'theory_page',
-    title: 'Open Music Theory — La progression blues',
-    author: 'Open Music Theory',
-    url: 'https://openmusictheory.github.io/popRockHarmony-blues',
-    linkedWeeks: [21],
-    practicePrompt: 'Repère les cadences et variantes d’accords blues dans les morceaux rock/soul.',
-    verifiedNote: 'HTTP 200 vérifié le 2026-12-16',
-    sourceRef: 'github.com/chmick15/bass',
-  },
-  {
-    id: 'res-omt-pop-forms',
-    kind: 'theory_page',
-    title: 'Open Music Theory — Les formes dans la musique pop/rock',
-    author: 'Open Music Theory',
-    url: 'https://openmusictheory.github.io/popRockForm-containers',
-    linkedWeeks: [25, 26],
-    practicePrompt: 'Structure couplet / refrain / pont pour mémoriser un morceau entier plus vite.',
-    verifiedNote: 'HTTP 200 vérifié le 2026-12-16',
-    sourceRef: 'github.com/chmick15/bass',
-  },
-  {
-    id: 'res-teoria-penta',
-    kind: 'theory_page',
-    title: 'teoria — Référence : gammes pentatoniques',
-    author: 'José Rodríguez Alvira',
-    url: 'https://www.teoria.com/en/reference/o-p/penta.php',
-    linkedWeeks: [5, 7, 8],
-    practicePrompt: 'Vérifie les intervalles (1-b3-4-5-b7) pour construire tes lignes mineures partout sur le manche.',
-    verifiedNote: 'HTTP 200 vérifié le 2026-12-16',
-    sourceRef: 'github.com/chmick15/bass',
-  },
-  {
-    id: 'res-musictheory-intervals',
-    kind: 'theory_page',
-    title: 'musictheory.net — Leçon 31 : intervalles spécifiques',
-    author: 'musictheory.net',
-    url: 'https://www.musictheory.net/lessons/31',
-    linkedWeeks: [10, 12],
-    practicePrompt: 'Distingue exactement tierce mineure / majeure et quinte juste / diminuée.',
-    verifiedNote: 'HTTP 200 vérifié le 2026-12-16',
-    sourceRef: 'github.com/chmick15/bass',
-  },
-  {
-    id: 'res-musicca-metronome',
-    kind: 'tool',
-    title: 'Musicca — Métronome en ligne',
-    author: 'Musicca',
-    url: 'https://www.musicca.com/fr/metronome',
-    linkedWeeks: [1],
-    practicePrompt: 'Outil externe de secours en complément du métronome intégré de BassCours.',
-    verifiedNote: 'HTTP 200 vérifié le 2026-12-16',
     sourceRef: 'github.com/chmick15/bass',
   },
 ];

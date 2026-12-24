@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { RotateCcw, SlidersHorizontal } from 'lucide-react';
-import { LyricPhrase } from '../lib/lyricsSync';
+import { displaySyllable, LyricPhrase } from '../lib/lyricsSync';
 
 interface LiveLyricsBarProps {
   phrases: LyricPhrase[];
@@ -26,8 +26,18 @@ function formatOffsetLabel(offsetTicks: number, barTicks: number): string {
 
 function formatPhraseText(phrase: LyricPhrase): string {
   return phrase.tokens
-    .map((t, i) => (i > 0 && !t.joinPrev ? ` ${t.text}` : t.text))
+    .map((t, i) => `${i > 0 && !t.joinPrev ? ' ' : ''}${displaySyllable(phrase.tokens, i)}`)
     .join('');
+}
+
+/** Token indexes grouped by word, so the syllables of a word stay glued on one line. */
+function groupIntoWords(phrase: LyricPhrase): number[][] {
+  const groups: number[][] = [];
+  phrase.tokens.forEach((t, i) => {
+    if (i > 0 && t.joinPrev) groups[groups.length - 1].push(i);
+    else groups.push([i]);
+  });
+  return groups;
 }
 
 /**
@@ -238,10 +248,17 @@ export function LiveLyricsBar({
           className="flex min-h-[30px] flex-wrap items-baseline justify-center gap-y-1 font-['Outfit'] text-[17px] leading-snug tracking-[-0.01em] sm:text-[19px]"
           aria-live="polite"
         >
-          {activePhrase.tokens.map((tok, ti) => {
+          {groupIntoWords(activePhrase).map((word) => {
+            const wordActive = !activeBarWait && word.includes(state.activeTokenIdx);
+            return (
+            <span
+              key={activePhrase.tokens[word[0]].tick}
+              className={`inline-flex whitespace-nowrap px-1 ${wordActive ? 'font-bold' : 'font-medium'}`}
+            >
+          {word.map((ti) => {
+            const tok = activePhrase.tokens[ti];
             const isActive = !activeBarWait && ti === state.activeTokenIdx;
             const isPast = !activeBarWait && ti < state.activeTokenIdx;
-            const needsSpace = ti > 0 && !tok.joinPrev;
             const pct = isActive ? Math.round(state.tokenProgress * 100) : isPast ? 100 : 0;
 
             return (
@@ -249,9 +266,7 @@ export function LiveLyricsBar({
                 key={`${tok.tick}-${ti}`}
                 type="button"
                 onClick={() => onSeekToTick?.(tok.tick)}
-                className={`relative cursor-pointer rounded px-0.5 transition-transform duration-75 ${
-                  needsSpace ? 'ml-1.5' : ''
-                } ${isActive ? 'scale-[1.06] font-bold' : isPast ? 'font-medium' : 'font-normal'}`}
+                className="relative cursor-pointer rounded"
                 style={
                   isActive
                     ? {
@@ -265,7 +280,7 @@ export function LiveLyricsBar({
                       }
                     : undefined
                 }
-                title={`Aller à « ${tok.text} »`}
+                title={`Aller à « ${displaySyllable(activePhrase.tokens, ti)} »`}
               >
                 <span
                   className={
@@ -280,7 +295,7 @@ export function LiveLyricsBar({
                       : 'text-[#39314c]/60 hover:text-[#1a1626]'
                   }
                 >
-                  {tok.text}
+                  {displaySyllable(activePhrase.tokens, ti)}
                 </span>
                 {isActive && (
                   <span
@@ -290,6 +305,9 @@ export function LiveLyricsBar({
                   />
                 )}
               </button>
+            );
+          })}
+            </span>
             );
           })}
         </div>

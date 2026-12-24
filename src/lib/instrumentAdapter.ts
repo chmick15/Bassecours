@@ -1,4 +1,5 @@
 import * as alphaTab from '@coderline/alphatab';
+import { isRealBassTuning } from './songsterrJson';
 
 export type InstrumentRole =
   | 'bass'
@@ -123,7 +124,7 @@ const STANDARD_DRUM_LAYOUT: Record<number, [number, number, number, number, numb
   98: [-1, 57592, 57592, 57592, 57],
 };
 
-export function normalizePercussionTrack(track: alphaTab.model.Track): void {
+function normalizePercussionTrack(track: alphaTab.model.Track): void {
   if (!track.percussionArticulations) return;
   for (const art of track.percussionArticulations) {
     const midi = art.outputMidiNumber > 0 ? art.outputMidiNumber : art.id;
@@ -140,6 +141,18 @@ export function normalizePercussionTrack(track: alphaTab.model.Track): void {
   }
 }
 
+function countStaffNotes(staff: alphaTab.model.Staff | undefined): number {
+  let count = 0;
+  for (const bar of staff?.bars ?? []) {
+    for (const voice of bar.voices) {
+      for (const beat of voice.beats) {
+        if (!beat.isRest) count += beat.notes.length;
+      }
+    }
+  }
+  return count;
+}
+
 export function getTracksForPracticeMode(
   score: alphaTab.model.Score,
   configs: Record<number, TrackAdaptationConfig>,
@@ -149,8 +162,20 @@ export function getTracksForPracticeMode(
     return { visible: [], focus: 0, resolvedMode: mode };
   }
 
-  const byRole = (role: InstrumentRole) =>
-    score.tracks.filter((t) => configs[t.index]?.role === role).map((t) => t.index);
+  const byRole = (role: InstrumentRole) => {
+    const found = score.tracks.filter((t) => configs[t.index]?.role === role);
+    if (role === 'bass') {
+      // Empty parts last, real basses before guitars imitating one, then the busiest part
+      const rank = new Map(
+        found.map((t) => {
+          const notes = countStaffNotes(t.staves[0]);
+          return [t, (notes > 0 ? 1e8 : 0) + (configs[t.index].imitatesBass ? 0 : 1e7) + notes];
+        })
+      );
+      found.sort((a, b) => rank.get(b)! - rank.get(a)!);
+    }
+    return found.map((t) => t.index);
+  };
 
   if (mode === 'guitar') {
     const guitars = byRole('guitar');
@@ -196,9 +221,11 @@ export interface TrackAdaptationConfig {
   volume: number; // 0..1
   muted: boolean;
   solo: boolean;
+  /** Part named or programmed as a bass but written for a guitar (re-fingered on 4 strings) */
+  imitatesBass?: boolean;
 }
 
-export interface GmPresetOption {
+interface GmPresetOption {
   program: number;
   label: string;
   category: string;
@@ -230,8 +257,8 @@ export const GM_PRESETS: GmPresetOption[] = [
 ];
 
 export const BASS_4_TUNING = [43, 38, 33, 28]; // G2, D2, A1, E1
-export const BASS_5_TUNING = [43, 38, 33, 28, 23]; // G2, D2, A1, E1, B0
-export const GUITAR_6_TUNING = [64, 59, 55, 50, 45, 40]; // E4, B3, G3, D3, A2, E2
+const BASS_5_TUNING = [43, 38, 33, 28, 23]; // G2, D2, A1, E1, B0
+const GUITAR_6_TUNING = [64, 59, 55, 50, 45, 40]; // E4, B3, G3, D3, A2, E2
 
 export function getProgramLabel(program: number, isPercussion: boolean): string {
   if (isPercussion) return 'Batterie (GM Kit)';
@@ -240,7 +267,7 @@ export function getProgramLabel(program: number, isPercussion: boolean): string 
   return `MIDI #${program + 1}`;
 }
 
-export function getShortInstrumentName(program: number, isPercussion: boolean): string {
+function getShortInstrumentName(program: number, isPercussion: boolean): string {
   if (isPercussion) return 'Batterie';
   switch (program) {
     case 33:
@@ -334,7 +361,7 @@ function getPitchStats(staff: alphaTab.model.Staff): { min: number; median: numb
   };
 }
 
-export function detectInstrumentRole(track: alphaTab.model.Track): InstrumentRole {
+function detectInstrumentRole(track: alphaTab.model.Track): InstrumentRole {
   const staff = track.staves[0];
   if (!staff) return 'other';
   if (staff.isPercussion || track.playbackInfo.primaryChannel === 9) return 'drums';
@@ -343,7 +370,7 @@ export function detectInstrumentRole(track: alphaTab.model.Track): InstrumentRol
   const program = track.playbackInfo.program;
   const stats = getPitchStats(staff);
 
-  if (/bass|basse|stingray|precision|jazz\s*bass|contrabass|contrebasse/.test(name) || (program >= 32 && program <= 39)) {
+  if (/bass(?!oon)|stingray|precision|contrebasse/.test(name) || (program >= 32 && program <= 39)) {
     return 'bass';
   }
   if (/drum|batterie|perc|kit|snare|cymbal/.test(name)) {
@@ -367,7 +394,7 @@ export function detectInstrumentRole(track: alphaTab.model.Track): InstrumentRol
   return 'other';
 }
 
-export function suggestFaithfulProgram(track: alphaTab.model.Track, role: InstrumentRole): number {
+function suggestFaithfulProgram(track: alphaTab.model.Track, role: InstrumentRole): number {
   const name = track.name.toLowerCase();
   const current = track.playbackInfo.program;
 
@@ -458,8 +485,27 @@ function computeBestStringFret(
   return best;
 }
 
-export function populateStringFrets(staff: alphaTab.model.Staff, tuningsTopToBottom: number[]): void {
+function populateStringFrets(staff: alphaTab.model.Staff, tuningsTopToBottom: number[]): void {
   const stringCount = tuningsTopToBottom.length;
+  // Read pitches and original positions BEFORE swapping the tuning: a fretted note's pitch
+  // is derived from its string's tuning.
+  const oldTuning = [...staff.tuning];
+  const pitchOf = new Map<alphaTab.model.Note, number>();
+  const keptPosition = new Map<alphaTab.model.Note, { string: number; fret: number }>();
+  for (const bar of staff.bars) {
+    for (const voice of bar.voices) {
+      for (const beat of voice.beats) {
+        for (const note of beat.notes) {
+          pitchOf.set(note, note.realValue);
+          const open = note.string >= 1 ? oldTuning[oldTuning.length - note.string] : undefined;
+          const sameString = open === undefined ? -1 : tuningsTopToBottom.indexOf(open);
+          if (sameString >= 0 && note.fret >= 0 && note.fret <= 22) {
+            keptPosition.set(note, { string: stringCount - sameString, fret: note.fret });
+          }
+        }
+      }
+    }
+  }
   staff.stringTuning = new alphaTab.model.Tuning('Custom', tuningsTopToBottom, false);
 
   let anchorFret = 3;
@@ -471,11 +517,12 @@ export function populateStringFrets(staff: alphaTab.model.Staff, tuningsTopToBot
         if (beat.isRest) continue;
         const usedStrings = new Set<number>();
         // Sort notes low-to-high so lower pitches naturally map to lower strings first
-        const playableNotes = [...beat.notes].sort((a, b) => a.realValue - b.realValue);
+        const playableNotes = [...beat.notes].sort((a, b) => pitchOf.get(a)! - pitchOf.get(b)!);
 
         for (const note of playableNotes) {
-          if (note.isTieDestination && previousNoteByPitch.has(note.realValue)) {
-            const prev = previousNoteByPitch.get(note.realValue)!;
+          const pitch = pitchOf.get(note)!;
+          if (note.isTieDestination && previousNoteByPitch.has(pitch)) {
+            const prev = previousNoteByPitch.get(pitch)!;
             if (!usedStrings.has(prev.string)) {
               note.string = prev.string;
               note.fret = prev.fret;
@@ -484,12 +531,16 @@ export function populateStringFrets(staff: alphaTab.model.Staff, tuningsTopToBot
             }
           }
 
-          let chosen = computeBestStringFret(note.realValue, tuningsTopToBottom, anchorFret, usedStrings);
+          const kept = keptPosition.get(note);
+          let chosen =
+            kept && !usedStrings.has(kept.string)
+              ? kept
+              : computeBestStringFret(pitch, tuningsTopToBottom, anchorFret, usedStrings);
           if (!chosen) {
             // Octave shift fallback if note is outside instrument range
             const lowestOpen = tuningsTopToBottom[stringCount - 1];
             const highestPitch = tuningsTopToBottom[0] + 22;
-            let shifted = note.realValue;
+            let shifted = pitch;
             while (shifted < lowestOpen) shifted += 12;
             while (shifted > highestPitch) shifted -= 12;
             chosen = computeBestStringFret(shifted, tuningsTopToBottom, anchorFret, usedStrings);
@@ -499,7 +550,7 @@ export function populateStringFrets(staff: alphaTab.model.Staff, tuningsTopToBot
             note.string = chosen.string;
             note.fret = chosen.fret;
             usedStrings.add(chosen.string);
-            previousNoteByPitch.set(note.realValue, chosen);
+            previousNoteByPitch.set(pitch, chosen);
             if (chosen.fret > 0) {
               anchorFret = anchorFret * 0.55 + chosen.fret * 0.45;
             }
@@ -542,6 +593,8 @@ export function buildInitialAdaptations(score: alphaTab.model.Score): Record<num
 
     configs[track.index] = {
       role,
+      imitatesBass:
+        role === 'bass' && Boolean(staff?.tuning.length) && !isRealBassTuning(staff.tuning),
       clefChoice: 'auto',
       displayMode: isStringedRole ? 'both' : 'standard',
       program,
@@ -670,7 +723,9 @@ export function applyAdaptationsToScore(
       const wantsStd = cfg.displayMode === 'both' || cfg.displayMode === 'standard';
 
       if (wantsTab) {
-        if (!hasValidTabCoordinates(staff)) {
+        // Also re-finger guitar parts that stand in for the bass, so a bassist reads 4 strings
+        const needsBassStrings = cfg.role === 'bass' && !isRealBassTuning(staff.tuning);
+        if (needsBassStrings || !hasValidTabCoordinates(staff)) {
           const tuning =
             cfg.role === 'bass'
               ? stats.min < 28

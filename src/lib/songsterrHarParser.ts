@@ -1,5 +1,7 @@
 import {
   computePlayedBarStartSeconds,
+  isRealBassTuning,
+  pickBassTrack,
   SongsterrExportFile,
   SongsterrTrack,
   songsterrJsonToMusicXml,
@@ -59,7 +61,7 @@ interface SongsterrMetaResponse {
   }>;
 }
 
-export interface ParsedHarSongCandidate {
+interface ParsedHarSongCandidate {
   id: string;
   songId?: number;
   revisionId?: number;
@@ -79,6 +81,8 @@ export interface ParsedHarSongCandidate {
   sourceUrl?: string;
   songJson: SongsterrExportFile;
   musicXml: string;
+  /** Human-readable limits of this capture (missing tracks, lyrics, video sync...) */
+  warnings?: string[];
 }
 
 function decodeHarText(content?: HarContent): string | null {
@@ -128,42 +132,18 @@ function titleFromSongsterrUrl(url?: string): { artist?: string; title?: string 
   };
 }
 
-export function detectBassInfoFromTracks(tracks: SongsterrTrack[]): {
+function detectBassInfoFromTracks(tracks: SongsterrTrack[]): {
   hasBassTrack: boolean;
   bassTrackName?: string;
   bassTuning?: number[];
 } {
-  const candidates = tracks.filter(
-    (t) =>
-      (t.instrumentId !== undefined && t.instrumentId >= 32 && t.instrumentId <= 39) ||
-      /bass|basse|stingray|contrabass/i.test(`${t.instrument ?? ''} ${t.name ?? ''}`)
-  );
-  if (candidates.length === 0) return { hasBassTrack: false };
-  const noteCountOf = (t: SongsterrTrack) =>
-    (t.measures ?? []).reduce(
-      (acc, m) =>
-        acc +
-        (m.voices?.[0]?.beats ?? []).reduce(
-          (bAcc, b) =>
-            bAcc +
-            (b.notes ?? []).filter(
-              (n) => n && !n.rest && typeof n.fret === 'number'
-            ).length,
-          0
-        ),
-      0
-    );
-  const rank = (t: SongsterrTrack) => {
-    const isElectricBass =
-      t.instrumentId !== undefined && t.instrumentId >= 33 && t.instrumentId <= 37;
-    const is4Str = t.tuning?.length === 4;
-    return (isElectricBass ? 100000 : 0) + (is4Str ? 10000 : 0) + noteCountOf(t);
-  };
-  const bassTrack = [...candidates].sort((a, b) => rank(b) - rank(a))[0];
+  const bassTrack = pickBassTrack(tracks);
+  if (!bassTrack) return { hasBassTrack: false };
   return {
     hasBassTrack: true,
     bassTrackName: bassTrack.name || bassTrack.instrument,
-    bassTuning: bassTrack.tuning,
+    // A guitar imitating a bass is re-fingered on a standard 4-string bass by the player
+    bassTuning: isRealBassTuning(bassTrack.tuning) ? bassTrack.tuning : undefined,
   };
 }
 
@@ -174,7 +154,7 @@ export function formatTuningLabel(tuning?: number[]): string {
   return `${tuning.length} cordes (${notes.join(' ')})`;
 }
 
-export function extractYoutubeVideosFromMeta(videos?: SongsterrMetaVideo[]): SongYoutubeVideo[] {
+function extractYoutubeVideosFromMeta(videos?: SongsterrMetaVideo[]): SongYoutubeVideo[] {
   if (!Array.isArray(videos) || videos.length === 0) return [];
 
   const featureOrder: Record<SongYoutubeVideoFeature, number> = {
@@ -242,7 +222,7 @@ export function extractYoutubeVideosFromMeta(videos?: SongsterrMetaVideo[]): Son
   });
 }
 
-export function normalizeSongsterrTags(tags?: string[]): string[] {
+function normalizeSongsterrTags(tags?: string[]): string[] {
   if (!Array.isArray(tags)) return [];
   const cleaned = new Set<string>();
   for (const t of tags) {
@@ -255,7 +235,7 @@ export function normalizeSongsterrTags(tags?: string[]): string[] {
   return [...cleaned];
 }
 
-export function inferStyleFromTags(tags?: string[]): string {
+function inferStyleFromTags(tags?: string[]): string {
   if (!tags || tags.length === 0) return 'Rock Alternatif';
   const primary = tags.slice(0, 4).join(' ').toLowerCase();
   const all = tags.join(' ').toLowerCase();
@@ -273,7 +253,7 @@ export function inferStyleFromTags(tags?: string[]): string {
   return 'Rock Alternatif';
 }
 
-export function detectLyricsInTracks(tracks: SongsterrTrack[]): boolean {
+function detectLyricsInTracks(tracks: SongsterrTrack[]): boolean {
   return tracks.some((t) => {
     if (typeof t.newLyrics === 'string') {
       return t.newLyrics.trim().replace(/\u00a0/g, '').length > 0;
@@ -536,23 +516,58 @@ export function parseSongsterrHar(rawInput: string, fallbackFileName = 'capture.
 
   if (tracksByRevisionKey.size === 0) {
     throw new Error(
-      "Aucune piste Songsterr (*.json avec mesures) trouvée dans ce HAR. Assurez-vous d'avoir ouvert un morceau sur Songsterr pendant l'enregistrement avec « Enregistrer le contenu »."
+      "Aucune piste Songsterr (*.json avec mesures) trouvée dans ce HAR. Vérifie que tu as ouvert un morceau sur Songsterr pendant l'enregistrement avec « Enregistrer le contenu »."
     );
   }
 
-  const pageUrl = har.log?.pages?.[0]?.title;
-  const fallbackFromUrl = titleFromSongsterrUrl(pageUrl);
+  const knownUrls = [
+    ...(har.log?.pages ?? []).map((p) => p.title ?? ''),
+    ...entries.map((e) => e.request?.url ?? ''),
+  ].filter((u) => /songsterr\.com\/a\/wsa\//i.test(u));
+
+  // Keep one revision per song: the most complete one, then the one described by the metadata
+  const bestKeyBySong = new Map<number, string>();
+  for (const [key, bucket] of tracksByRevisionKey.entries()) {
+    if (bucket.songId === undefined) continue;
+    const currentKey = bestKeyBySong.get(bucket.songId);
+    const current = currentKey ? tracksByRevisionKey.get(currentKey) : undefined;
+    const isMetaRevision = metaBySongId.get(bucket.songId)?.revisionId === bucket.revisionId;
+    if (
+      !current ||
+      bucket.tracksByIndex.size > current.tracksByIndex.size ||
+      (bucket.tracksByIndex.size === current.tracksByIndex.size && isMetaRevision)
+    ) {
+      bestKeyBySong.set(bucket.songId, key);
+    }
+  }
+
   const candidates: ParsedHarSongCandidate[] = [];
+  const failures: string[] = [];
 
   for (const [key, bucket] of tracksByRevisionKey.entries()) {
+    if (bucket.songId !== undefined && bestKeyBySong.get(bucket.songId) !== key) continue;
+    try {
+    // Only trust a page URL that belongs to THIS song
+    const pageUrl =
+      bucket.songId !== undefined
+        ? knownUrls.find((u) => new RegExp(`-s${bucket.songId}(?:[/?#]|$)`, 'i').test(u))
+        : tracksByRevisionKey.size === 1
+        ? knownUrls[0]
+        : undefined;
+    const fallbackFromUrl = titleFromSongsterrUrl(pageUrl);
     const sortedTrackEntries = [...bucket.tracksByIndex.entries()].sort((a, b) => a[0] - b[0]);
     const sortedTracks = sortedTrackEntries.map(([, tr]) => tr);
 
     if (sortedTracks.length === 0) continue;
 
+    // Never borrow another song's title, artist or videos: a capture may span several songs
+    const isOnlyUnidentifiedSong = bucket.songId === undefined && tracksByRevisionKey.size === 1;
     const meta =
-      (bucket.songId !== undefined ? metaBySongId.get(bucket.songId) : undefined) ??
-      (metaBySongId.size === 1 ? [...metaBySongId.values()][0] : undefined);
+      bucket.songId !== undefined
+        ? metaBySongId.get(bucket.songId)
+        : isOnlyUnidentifiedSong && metaBySongId.size === 1
+        ? [...metaBySongId.values()][0]
+        : undefined;
     const tempoFromAutomation = sortedTracks
       .flatMap((t) => t.automations?.tempo ?? [])
       .find((item) => typeof item.bpm === 'number' && item.bpm > 10)?.bpm;
@@ -560,12 +575,18 @@ export function parseSongsterrHar(rawInput: string, fallbackFileName = 'capture.
     const firstSig =
       sortedTracks.flatMap((t) => t.measures ?? []).find((m) => Array.isArray(m.signature))?.signature ?? [4, 4];
 
-    const title = meta?.title?.trim() || fallbackFromUrl.title || fallbackFileName.replace(/\.(har|txt|json)$/i, '');
+    const title = meta?.title?.trim() || fallbackFromUrl.title ||
+      (bucket.songId !== undefined
+        ? `Morceau Songsterr n°${bucket.songId}`
+        : fallbackFileName.replace(/\.(har|txt|json)$/i, ''));
     const artist = meta?.artist?.trim() || fallbackFromUrl.artist || 'Artiste Songsterr';
     const tags = normalizeSongsterrTags(meta?.tags);
     const rawVpList =
-      (bucket.songId !== undefined ? videoPointsBySongId.get(bucket.songId) : undefined) ??
-      (videoPointsBySongId.size === 1 ? [...videoPointsBySongId.values()][0] : undefined);
+      bucket.songId !== undefined
+        ? videoPointsBySongId.get(bucket.songId)
+        : isOnlyUnidentifiedSong && videoPointsBySongId.size === 1
+        ? [...videoPointsBySongId.values()][0]
+        : undefined;
     const youtubeVideosRaw = extractYoutubeVideosFromMeta(
       meta?.videos?.length ? meta.videos : rawVpList
     );
@@ -661,21 +682,21 @@ export function parseSongsterrHar(rawInput: string, fallbackFileName = 'capture.
         ...(Object.keys(videoSyncPoints).length > 0 ? { videoSyncPoints } : {}),
       },
       tracks: sortedTrackEntries.map(([origIdx, t], i) => ({
-        name: t.name ?? meta?.tracks?.[origIdx]?.name ?? meta?.tracks?.[i]?.name ?? `Piste ${i + 1}`,
-        instrument: t.instrument ?? meta?.tracks?.[origIdx]?.instrument ?? meta?.tracks?.[i]?.instrument,
-        instrumentId: t.instrumentId ?? meta?.tracks?.[origIdx]?.instrumentId ?? meta?.tracks?.[i]?.instrumentId,
-        volume: t.volume ?? meta?.tracks?.[origIdx]?.volume ?? meta?.tracks?.[i]?.volume ?? 1,
-        balance: t.balance ?? meta?.tracks?.[origIdx]?.balance ?? meta?.tracks?.[i]?.balance ?? 0,
-        capo: t.capo ?? meta?.tracks?.[origIdx]?.capo ?? meta?.tracks?.[i]?.capo,
+        name: t.name ?? meta?.tracks?.[origIdx]?.name ?? `Piste ${i + 1}`,
+        instrument: t.instrument ?? meta?.tracks?.[origIdx]?.instrument,
+        instrumentId: t.instrumentId ?? meta?.tracks?.[origIdx]?.instrumentId,
+        volume: t.volume ?? meta?.tracks?.[origIdx]?.volume ?? 1,
+        balance: t.balance ?? meta?.tracks?.[origIdx]?.balance ?? 0,
+        capo: t.capo ?? meta?.tracks?.[origIdx]?.capo,
         twelveStringSound:
-          t.twelveStringSound ?? meta?.tracks?.[origIdx]?.twelveStringSound ?? meta?.tracks?.[i]?.twelveStringSound,
-        tuning: t.tuning ?? meta?.tracks?.[origIdx]?.tuning ?? meta?.tracks?.[i]?.tuning,
+          t.twelveStringSound ?? meta?.tracks?.[origIdx]?.twelveStringSound,
+        tuning: t.tuning ?? meta?.tracks?.[origIdx]?.tuning,
         frets: t.frets,
         strings: t.strings,
         isVocalTrack:
           t.isVocalTrack === true || meta?.tracks?.[origIdx]?.isVocalTrack === true
             ? true
-            : t.isVocalTrack ?? meta?.tracks?.[origIdx]?.isVocalTrack ?? meta?.tracks?.[i]?.isVocalTrack,
+            : t.isVocalTrack ?? meta?.tracks?.[origIdx]?.isVocalTrack,
         newLyrics:
           typeof t.newLyrics === 'string' && t.newLyrics.trim().length > 0
             ? t.newLyrics
@@ -690,6 +711,21 @@ export function parseSongsterrHar(rawInput: string, fallbackFileName = 'capture.
     const musicXml = songsterrJsonToMusicXml(songJson);
     const bassInfo = detectBassInfoFromTracks(songJson.tracks);
     const measureCount = Math.max(...songJson.tracks.map((t) => t.measures?.length ?? 0));
+
+    const warnings: string[] = [];
+    if (!meta) warnings.push('Fiche du morceau absente : vérifie le titre et l’artiste.');
+    const expectedTracks = meta?.tracks?.length ?? 0;
+    if (expectedTracks > sortedTracks.length) {
+      warnings.push(`${sortedTracks.length} piste(s) capturée(s) sur ${expectedTracks}.`);
+    }
+    if (!bassInfo.hasBassTrack) warnings.push('Aucune piste de basse détectée.');
+    else if (!bassInfo.bassTuning) {
+      warnings.push('La basse est jouée à la guitare : tablature réadaptée sur une basse 4 cordes.');
+    }
+    if (!hasLyrics) warnings.push('Pas de paroles dans cette tablature.');
+    if (youtubeVideos.length > 0 && Object.keys(videoSyncPoints).length === 0) {
+      warnings.push('Pas de repères vidéo : cale la vidéo à la main avec « + Repère ».');
+    }
 
     candidates.push({
       id: `har-${key}-${candidates.length}`,
@@ -711,155 +747,37 @@ export function parseSongsterrHar(rawInput: string, fallbackFileName = 'capture.
       sourceUrl: pageUrl,
       songJson,
       musicXml,
+      warnings,
     });
+    } catch (err) {
+      failures.push(
+        `Morceau n°${bucket.songId ?? '?'} illisible (${err instanceof Error ? err.message : String(err)})`
+      );
+    }
   }
 
+  if (candidates.length === 0) {
+    throw new Error(failures.join(' · ') || 'Aucun morceau exploitable dans ce fichier.');
+  }
+  if (failures.length > 0) candidates[0].warnings?.push(...failures);
   return candidates;
 }
 
 /**
- * Parses one or more uploaded Songsterr files (.har, .txt, unified .json, or legacy raw
- * per-track JSON files like songsterr-tab.json + songsterr-tab-2.json).
- * When multiple raw Songsterr JSON fragments (tracks, /api/meta, /api/video-points) are
- * selected together, merges them into a single HAR envelope before conversion so nothing is lost.
- */
-export function parseMultipleSongsterrFiles(
-  files: Array<{ name: string; text: string }>
-): { candidates: ParsedHarSongCandidate[]; errors: string[] } {
-  const candidates: ParsedHarSongCandidate[] = [];
-  const errors: string[] = [];
-  const rawTrackEntries: HarEntry[] = [];
-  const rawNames: string[] = [];
-
-  // Pre-scan shared songId/revisionId across raw fragments so tracks, meta and video-points align
-  let sharedSongId = 0;
-  let sharedRevisionId = 0;
-  if (files.length > 1) {
-    for (const file of files) {
-      try {
-        const obj = JSON.parse(file.text.trim()) as Record<string, unknown>;
-        if (!sharedSongId && typeof obj?.songId === 'number' && obj.songId > 0) {
-          sharedSongId = obj.songId;
-        }
-        if (!sharedRevisionId && typeof obj?.revisionId === 'number' && obj.revisionId > 0) {
-          sharedRevisionId = obj.revisionId;
-        }
-      } catch {
-        // Ignore non-JSON or malformed fragments during pre-scan
-      }
-    }
-  }
-
-  for (const file of files) {
-    const trimmed = file.text.trim();
-    if (!trimmed) {
-      errors.push(`${file.name} : fichier vide.`);
-      continue;
-    }
-
-    // Detect legacy raw JSON fragments when multiple files are dropped together
-    if (files.length > 1) {
-      try {
-        const obj = JSON.parse(trimmed) as Record<string, unknown>;
-        const isHar = Boolean((obj as HarLog)?.log?.entries);
-        const isUnified = obj?.format === 'local-music-player.songsterr-import';
-        const isRawTrack = Array.isArray(obj?.measures);
-        const isRawMeta =
-          !isHar && !isUnified && !isRawTrack && Array.isArray(obj?.tracks) && Boolean(obj?.title || obj?.songId);
-        const isRawVp =
-          !isHar && !isUnified && Array.isArray(obj) && obj.some((x) => x && typeof x === 'object' && 'videoId' in x);
-
-        if (isRawTrack) {
-          const sid = typeof obj.songId === 'number' && obj.songId > 0 ? obj.songId : sharedSongId;
-          const rev = typeof obj.revisionId === 'number' && obj.revisionId > 0 ? obj.revisionId : sharedRevisionId;
-          const idx = typeof obj.partId === 'number' ? obj.partId : rawTrackEntries.length;
-          rawTrackEntries.push({
-            request: {
-              method: 'GET',
-              url: `https://dqsljvtekg760.cloudfront.net/${sid}/${rev}/legacy/${idx}.json`,
-            },
-            response: {
-              status: 200,
-              content: { mimeType: 'application/json', text: trimmed },
-            },
-          });
-          rawNames.push(file.name);
-          continue;
-        }
-        if (isRawMeta) {
-          const sid = typeof obj.songId === 'number' && obj.songId > 0 ? obj.songId : sharedSongId;
-          rawTrackEntries.push({
-            request: { method: 'GET', url: `https://www.songsterr.com/api/meta/${sid}` },
-            response: {
-              status: 200,
-              content: { mimeType: 'application/json', text: trimmed },
-            },
-          });
-          rawNames.push(file.name);
-          continue;
-        }
-        if (isRawVp) {
-          rawTrackEntries.push({
-            request: {
-              method: 'GET',
-              url: `https://www.songsterr.com/api/video-points/${sharedSongId}/${sharedRevisionId}/list`,
-            },
-            response: {
-              status: 200,
-              content: { mimeType: 'application/json', text: trimmed },
-            },
-          });
-          rawNames.push(file.name);
-          continue;
-        }
-      } catch {
-        // Fall through to normal parse error reporting
-      }
-    }
-
-    try {
-      candidates.push(...parseSongsterrHar(trimmed, file.name));
-    } catch (err) {
-      errors.push(`${file.name} : ${err instanceof Error ? err.message : String(err)}`);
-    }
-  }
-
-  if (rawTrackEntries.length > 0) {
-    try {
-      const mergedHar: HarLog = {
-        log: {
-          pages: [{ title: rawNames[0] || 'legacy-songsterr-merge' }],
-          entries: rawTrackEntries,
-        },
-      };
-      candidates.push(
-        ...parseSongsterrHar(JSON.stringify(mergedHar), rawNames[0] || 'songsterr-merge.json')
-      );
-    } catch (err) {
-      errors.push(
-        `Fusion JSON bruts : ${err instanceof Error ? err.message : String(err)}`
-      );
-    }
-  }
-
-  return { candidates, errors };
-}
-
-/**
- * Generates the unified Songsterr capture script (v3.3) usable both in browser DevTools
+ * Generates the unified Songsterr capture script (v3.4) usable both in browser DevTools
  * console and as a Tampermonkey userscript (@run-at document-start).
  * Starts EMPTY/ARMED so an already-open song is NEVER grabbed prematurely when pasting
  * in Console: captures ONLY the new song opened/searched after launch (or loaded fresh
- * on F5 with Tampermonkey), fetches missing tracks & /api/video-points strictly for that
- * new song, renders a DRAGGABLE HUD (mouse + touch, clamped, position persisted), and
+ * on F5 with Tampermonkey). Strictly passive: it records what the page itself loads and never
+ * sends a request of its own (Songsterr's access policy forbids automated downloading). Renders a DRAGGABLE HUD (mouse + touch, clamped, position persisted), and
  * downloads ONE single HAR 1.2 file only on manual click / bassCoursExport().
  */
 export function generateSongsterrHarRecorderScript(): string {
   return `// ==UserScript==
-// @name         Bass_Cours — Capture Songsterr v3.3 (déplaçable, nouvelle recherche)
+// @name         Bass_Cours — Capture Songsterr v3.4 (déplaçable, nouvelle recherche)
 // @namespace    https://basscours.studio/
-// @version      3.3
-// @description  Widget déplaçable (souris + tactile). Démarre vide (ignore la chanson déjà ouverte en Console). Capture uniquement la nouvelle recherche / navigation + vérifie paroles & synchro YT. Téléchargement manuel uniquement.
+// @version      3.4
+// @description  Widget déplaçable (souris + tactile). Démarre vide (ignore la chanson déjà ouverte en Console). Capture uniquement la nouvelle recherche / navigation + vérifie paroles & synchro YT. Passif : n’envoie aucune requête. Téléchargement manuel uniquement.
 // @match        https://www.songsterr.com/*
 // @run-at       document-start
 // @grant        none
@@ -869,7 +787,7 @@ export function generateSongsterrHarRecorderScript(): string {
   if (window.__bassCoursRecorderCleanup) {
     try { window.__bassCoursRecorderCleanup(); } catch {}
   }
-  window.__bassCoursRecorder = '3.3';
+  window.__bassCoursRecorder = '3.4';
   const HUD_POS_KEY = 'basscours_har_hud_pos_v1';
 
   const origFetch = window.fetch.bind(window);
@@ -895,7 +813,7 @@ export function generateSongsterrHarRecorderScript(): string {
   let lyricsTrackCount = 0;
   let lyricsOnVocalCount = 0;
   let activeScopePath = location.pathname;
-  let autoSyncTimer = null;
+  let accessDenied = false;
 
   function absUrl(raw) {
     try {
@@ -935,10 +853,7 @@ export function generateSongsterrHarRecorderScript(): string {
   }
 
   function clearCapture(ignoreCurrent) {
-    if (autoSyncTimer) {
-      clearTimeout(autoSyncTimer);
-      autoSyncTimer = null;
-    }
+    accessDenied = false;
     entriesByUrl = new Map();
     trackUrlsByIndex = new Map();
     metaObj = null;
@@ -1018,21 +933,15 @@ export function generateSongsterrHarRecorderScript(): string {
     lyricsOnVocalCount = vocalCount;
   }
 
-  function scheduleAutoComplete() {
-    if (autoSyncTimer) clearTimeout(autoSyncTimer);
-    if (!capturedSongId) return;
-    autoSyncTimer = setTimeout(() => {
-      autoSyncTimer = null;
-      if (capturedSongId) {
-        completeCapturedSong().then(() => updateHud());
-      }
-    }, 900);
-  }
-
   function recordEntry(rawUrl, status, mimeType, text) {
     const url = absUrl(rawUrl);
-    if (!url || !text || (status && (status < 200 || status >= 400))) return;
-    if (!isRelevantUrl(url)) return;
+    if (!url || !text || !isRelevantUrl(url)) return;
+    if (status === 401 || status === 403 || status === 429) {
+      accessDenied = true;
+      updateHud();
+      return;
+    }
+    if (status && (status < 200 || status >= 400)) return;
 
     const trackMatch = url.match(/^(https?:\\/\\/[^?#]+)\\/(\\d+)\\.json(?:\\?|$)/i);
     const trackPathIds = url.match(/\\/(\\d+)\\/(\\d+)\\/[^?#]+\\/\\d+\\.json(?:\\?|$)/i);
@@ -1080,7 +989,6 @@ export function generateSongsterrHarRecorderScript(): string {
       metaObj = parsed;
       if (parsed.songId) capturedSongId = Number(parsed.songId);
       if (parsed.revisionId) capturedRevisionId = Number(parsed.revisionId);
-      scheduleAutoComplete();
     } else if (vpMatch) {
       const vpItems = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.points) ? parsed.points : [];
       const validCount = vpItems.filter((item) => item && Array.isArray(item.points) && item.points.length > 0).length;
@@ -1098,8 +1006,8 @@ export function generateSongsterrHarRecorderScript(): string {
       if (parsed.songId && !capturedSongId) capturedSongId = Number(parsed.songId);
       if (parsed.revisionId && !capturedRevisionId) capturedRevisionId = Number(parsed.revisionId);
       else if (trackPathIds && !capturedRevisionId) capturedRevisionId = Number(trackPathIds[2]);
+      readMetaFromPage();
       recomputeLyricsCount();
-      scheduleAutoComplete();
     }
 
     updateHud();
@@ -1121,75 +1029,13 @@ export function generateSongsterrHarRecorderScript(): string {
     }
   }
 
-  async function completeCapturedSong() {
-    const sid = capturedSongId;
-    if (!sid) return;
-
-    // 1. Ensure /api/meta/{sid} strictly for the newly captured song
-    if (!metaObj || !Array.isArray(metaObj.tracks) || !Array.isArray(metaObj.videos)) {
-      const domMatch = readMatchingDomState(sid);
-      if (domMatch && !metaObj) {
-        metaObj = domMatch;
-        if (domMatch.revisionId && !capturedRevisionId) capturedRevisionId = Number(domMatch.revisionId);
-        recordEntry('https://www.songsterr.com/api/meta/' + sid, 200, 'application/json', JSON.stringify(domMatch));
-      }
-      const metaCandidates = [
-        'https://www.songsterr.com/api/meta/' + sid,
-        capturedRevisionId ? 'https://www.songsterr.com/api/meta/' + sid + '/' + capturedRevisionId : null,
-      ].filter(Boolean);
-      for (const mu of metaCandidates) {
-        if (metaObj && Array.isArray(metaObj.tracks) && Array.isArray(metaObj.videos)) break;
-        try {
-          const res = await origFetch(mu, { credentials: 'include' });
-          if (res.ok) {
-            const txt = await res.text();
-            recordEntry(res.url || mu, res.status, 'application/json', txt);
-          }
-        } catch {}
-      }
+  // The page embeds the song sheet in its HTML on a full load: read it, never re-request it
+  function readMetaFromPage() {
+    if (metaObj || !capturedSongId) return;
+    const domMeta = readMatchingDomState(capturedSongId);
+    if (domMeta) {
+      recordEntry('https://www.songsterr.com/api/meta/' + capturedSongId, 200, 'application/json', JSON.stringify(domMeta));
     }
-
-    // 2. Ensure /api/video-points/{sid}/{revId}/list strictly for YouTube sync
-    const revId = capturedRevisionId || metaObj?.revisionId || null;
-    if (sid && revId && !hasVideoPoints) {
-      const vpUrl = 'https://www.songsterr.com/api/video-points/' + sid + '/' + revId + '/list';
-      try {
-        const res = await origFetch(vpUrl, { credentials: 'include' });
-        if (res.ok) {
-          const txt = await res.text();
-          recordEntry(res.url || vpUrl, res.status, 'application/json', txt);
-        }
-      } catch {}
-    }
-
-    // 3. Actively fetch ANY missing track JSON (vocal/lyrics & bass included) for the captured song
-    const expectedCount = Array.isArray(metaObj?.tracks) ? metaObj.tracks.length : 0;
-    if (cdnBasePrefix && expectedCount > 0) {
-      const missingIndices = [];
-      for (let i = 0; i < expectedCount; i++) {
-        if (!trackUrlsByIndex.has(i)) missingIndices.push(i);
-      }
-      await Promise.all(
-        missingIndices.map(async (idx) => {
-          const candidates = [
-            cdnBasePrefix.base + '/' + idx + '.json' + cdnBasePrefix.query,
-            cdnBasePrefix.query ? cdnBasePrefix.base + '/' + idx + '.json' : null,
-          ].filter(Boolean);
-          for (const url of candidates) {
-            try {
-              const res = await origFetch(url, { credentials: 'omit' });
-              if (res.ok) {
-                const txt = await res.text();
-                recordEntry(res.url || url, res.status, res.headers.get('content-type') || 'application/json', txt);
-                break;
-              }
-            } catch {}
-          }
-        })
-      );
-    }
-
-    recomputeLyricsCount();
   }
 
   // Intercept fetch
@@ -1356,9 +1202,13 @@ export function generateSongsterrHarRecorderScript(): string {
     exportBtn.style.opacity = hasTracks ? '1' : '0.45';
     exportBtn.style.cursor = hasTracks ? 'pointer' : 'not-allowed';
 
+    if (accessDenied && !hasTracks) {
+      label.textContent = 'Bass_Cours v3.4 · Songsterr refuse l’accès : n’insistez pas, réessayez plus tard à la main.';
+      return;
+    }
     if (!capturedSongId && !hasTracks) {
       label.textContent =
-        'Bass_Cours v3.3 · ' +
+        'Bass_Cours v3.4 · ' +
         (extra || 'En attente d’une nouvelle chanson (lancez une recherche)…');
       return;
     }
@@ -1377,10 +1227,10 @@ export function generateSongsterrHarRecorderScript(): string {
     const vpTag = hasVideoPoints
       ? 'Synchro YT ✓ (' + videoPointsCount + ')'
       : ytCount > 0
-      ? ytCount + ' vidéo(s) · synchro …'
+      ? ytCount + ' vidéo(s) sans repères'
       : 'Synchro —';
     label.textContent =
-      'Bass_Cours v3.3' +
+      'Bass_Cours v3.4' +
       (namePart ? ' · ' + namePart : ' · #' + capturedSongId) +
       ' · ' + trTag +
       ' · ' + lyrTag +
@@ -1389,16 +1239,22 @@ export function generateSongsterrHarRecorderScript(): string {
       (extra ? ' · ' + extra : '');
   }
 
-  async function exportNow() {
+  function exportNow() {
     if (trackUrlsByIndex.size === 0) {
       console.warn('Aucune nouvelle chanson capturée : lancez d’abord une recherche ou ouvrez un nouveau morceau sur Songsterr.');
       updateHud('Aucune nouvelle chanson capturée');
       return;
     }
+    const expected = Array.isArray(metaObj?.tracks) ? metaObj.tracks.length : 0;
+    if (
+      expected > trackUrlsByIndex.size &&
+      !confirm('Seulement ' + trackUrlsByIndex.size + ' piste(s) sur ' + expected + ' sont chargées. Télécharger quand même ?')
+    ) {
+      return;
+    }
     exportBtn.disabled = true;
-    exportBtn.textContent = 'Vérification…';
     try {
-      await completeCapturedSong();
+      readMetaFromPage();
       const entries = [...entriesByUrl.values()];
       const matchingDom = readMatchingDomState(capturedSongId);
       if (matchingDom) {
@@ -1422,7 +1278,7 @@ export function generateSongsterrHarRecorderScript(): string {
       const har = {
         log: {
           version: '1.2',
-          creator: { name: 'Bass_Cours Capture Script', version: '3.3' },
+          creator: { name: 'Bass_Cours Capture Script', version: '3.4' },
           pages: [{ startedDateTime: new Date().toISOString(), id: 'page_1', title: location.href }],
           entries,
         },
@@ -1430,7 +1286,7 @@ export function generateSongsterrHarRecorderScript(): string {
 
       const titlePart = [metaObj?.artist, metaObj?.title].filter(Boolean).join('-') || ('songsterr-' + (capturedSongId || 'capture'));
       const slug = titlePart.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64);
-      const fileName = slug + '-basscours-v3.3.har';
+      const fileName = slug + '-basscours-v3.4.har';
       const blob = new Blob([JSON.stringify(har, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -1438,7 +1294,7 @@ export function generateSongsterrHarRecorderScript(): string {
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 
-      console.log('✔ Téléchargement Bass_Cours v3.3 :', fileName, {
+      console.log('✔ Téléchargement Bass_Cours v3.4 :', fileName, {
         songId: capturedSongId,
         pistes: trackUrlsByIndex.size + (Array.isArray(metaObj?.tracks) ? '/' + metaObj.tracks.length : ''),
         paroles: lyricsTrackCount > 0,
@@ -1449,7 +1305,6 @@ export function generateSongsterrHarRecorderScript(): string {
       });
       updateHud('Téléchargé ✓');
     } finally {
-      exportBtn.textContent = 'Télécharger (1 fichier)';
       updateHud();
     }
   }
@@ -1460,10 +1315,6 @@ export function generateSongsterrHarRecorderScript(): string {
   window.bassCoursReset = () => clearCapture(true);
 
   function cleanup() {
-    if (autoSyncTimer) {
-      clearTimeout(autoSyncTimer);
-      autoSyncTimer = null;
-    }
     window.fetch = origFetch;
     XMLHttpRequest.prototype.open = origXhrOpen;
     XMLHttpRequest.prototype.send = origXhrSend;
@@ -1502,6 +1353,6 @@ export function generateSongsterrHarRecorderScript(): string {
   }
 
   updateHud();
-  console.log('✔ Capture Bass_Cours v3.3 armée (vide). Glissez la poignée ⋮⋮ pour déplacer le widget. Lancez une nouvelle recherche ou ouvrez un morceau, vérifiez le bandeau, puis cliquez sur « Télécharger (1 fichier) ».');
+  console.log('✔ Capture Bass_Cours v3.4 armée (vide). Glissez la poignée ⋮⋮ pour déplacer le widget. Lancez une nouvelle recherche ou ouvrez un morceau, vérifiez le bandeau, puis cliquez sur « Télécharger (1 fichier) ».');
 })();`;
 }
