@@ -19,7 +19,7 @@ function getToneContext(): AudioContext | null {
  * Plays a warm electric-bass-style reference pitch using gentle additive harmonics
  * so low notes like E1 (41.2 Hz) remain clearly audible even on small laptop speakers.
  */
-export function playBassReferenceHz(freqHz: number, durationSec = 1.4, volume = 0.28): void {
+function playBassReferenceHz(freqHz: number, durationSec = 1.4, volume = 0.28): void {
   const ctx = getToneContext();
   if (!ctx || !Number.isFinite(freqHz) || freqHz <= 0) return;
 

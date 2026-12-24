@@ -1,4 +1,4 @@
-export interface VerifiedPedagogySource {
+interface VerifiedPedagogySource {
   id: string;
   title: string;
   author: string;
@@ -7,7 +7,7 @@ export interface VerifiedPedagogySource {
 }
 
 /**
- * Single registry of verified authoritative music-theory and electric-bass references
+ * Reference sites opened and checked; texts and exercises in the app are original
  * used across the Rhythm Composer, Open-String Lesson, and Pedagogy panels.
  */
 export const VERIFIED_RHYTHM_SOURCES: VerifiedPedagogySource[] = [
@@ -26,17 +26,10 @@ export const VERIFIED_RHYTHM_SOURCES: VerifiedPedagogySource[] = [
     url: 'https://www.musictheory.net/lessons',
   },
   {
-    id: 'hal-leonard-friedland',
-    title: 'Hal Leonard Bass Method & Building Walking Bass Lines',
-    author: 'Ed Friedland · Hal Leonard',
-    focus: 'Lecture rythmique à la basse, alternance main droite, grooves rock/soul et lignes de basse.',
-    url: 'https://www.halleonard.com',
-  },
-  {
-    id: 'carol-kaye',
-    title: 'Electric Bass Method & Rhythm Reading',
-    author: 'Carol Kaye',
-    focus: 'Travail du métronome sur 2 & 4 (backbeat), silences actifs et précision des syncopes.',
-    url: 'https://www.carolkaye.com',
+    id: 'studybass',
+    title: 'StudyBass — leçons de basse',
+    author: 'Andrew Pouska',
+    focus: 'Pulsation, technique des deux mains, gammes, accords et blues (en anglais).',
+    url: 'https://www.studybass.com/study-guide/',
   },
 ];

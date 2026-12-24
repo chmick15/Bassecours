@@ -166,7 +166,7 @@ export function ExercisePedagogyGuide({
       {/* Concrete metronome steps */}
       <div className={compact ? 'space-y-1 border-t border-[#2b253d] pt-2.5' : 'grid gap-1.5 border-t border-[#2b253d] pt-2.5'}>
         <div className="text-[11px] font-semibold text-white">
-          Méthode autonome au métronome (sans musique)
+          En 4 étapes, avec le métronome
         </div>
         {analysis.metronomeSteps.map((step, i) => (
           <div key={i} className="flex items-start gap-1.5 text-[11px] leading-relaxed text-[#c2b9d8]">

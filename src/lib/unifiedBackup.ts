@@ -1,9 +1,3 @@
-import { CourseDataset } from '../features/pedagogy/courseModel';
-import {
-  clearCustomCourseDataset,
-  loadCustomCourseDataset,
-  saveCustomCourseDataset,
-} from '../features/pedagogy/courseCustomStore';
 import {
   CourseProgressState,
   loadCourseProgress,
@@ -17,7 +11,7 @@ import {
   saveLibraryBatch,
 } from './libraryStore';
 
-export interface UnifiedBackupPayload {
+interface UnifiedBackupPayload {
   format: 'basscours.full-backup';
   version: 1;
   exportedAt: string;
@@ -26,18 +20,23 @@ export interface UnifiedBackupPayload {
     songs: LibrarySong[];
   };
   progress: CourseProgressState;
-  customCourse: CourseDataset | null;
+  /** Petits réglages du navigateur : étapes en cours, chanson du mois… Absent des anciennes copies. */
+  local?: Record<string, string>;
 }
 
-export interface UnifiedBackupStats {
+const LOCAL_KEYS = [
+  'basscours_etape_seance_v1', 'basscours_entrainement_v1', 'basscours_premiers_pas_v1', 'basscours_premiers_pas_page_v1',
+  'basscours_chanson_mois_v1', 'basscours_chanson_semaine_v1',
+];
+
+interface UnifiedBackupStats {
   foldersCount: number;
   songsCount: number;
   syncPointsSongsCount: number;
   sessionsWithProgressCount: number;
-  hasCustomCourse: boolean;
 }
 
-export function getUnifiedBackupStats(payload: UnifiedBackupPayload): UnifiedBackupStats {
+function getUnifiedBackupStats(payload: UnifiedBackupPayload): UnifiedBackupStats {
   const syncPointsSongsCount = payload.library.songs.filter(
     (s) => s.youtubeSyncPoints && Object.keys(s.youtubeSyncPoints).length > 0
   ).length;
@@ -45,8 +44,7 @@ export function getUnifiedBackupStats(payload: UnifiedBackupPayload): UnifiedBac
     foldersCount: payload.library.folders.length,
     songsCount: payload.library.songs.length,
     syncPointsSongsCount,
-    sessionsWithProgressCount: Object.keys(payload.progress.sessions ?? {}).length,
-    hasCustomCourse: Boolean(payload.customCourse),
+    sessionsWithProgressCount: Object.keys(payload.progress.sessions ?? {}).filter((id) => id !== 'LIBRE').length,
   };
 }
 
@@ -56,7 +54,6 @@ export async function exportUnifiedBackupJson(): Promise<{
 }> {
   const { folders, songs } = await initializeAndLoadLibrary(import.meta.env.BASE_URL);
   const progress = loadCourseProgress();
-  const customCourse = loadCustomCourseDataset();
 
   const payload: UnifiedBackupPayload = {
     format: 'basscours.full-backup',
@@ -64,7 +61,10 @@ export async function exportUnifiedBackupJson(): Promise<{
     exportedAt: new Date().toISOString(),
     library: { folders, songs },
     progress,
-    customCourse,
+    local: Object.fromEntries(LOCAL_KEYS.flatMap((k) => {
+      const value = window.localStorage.getItem(k);
+      return value === null ? [] : [[k, value]];
+    })),
   };
 
   return {
@@ -114,14 +114,6 @@ export function parseUnifiedBackupJson(rawText: string): {
       };
     }
 
-    let customCourse: CourseDataset | null = null;
-    if (parsed.customCourse && typeof parsed.customCourse === 'object') {
-      const cc = parsed.customCourse as CourseDataset;
-      if (cc.format === 'basscours.parcours-basse' && Array.isArray(cc.weeks) && cc.weeks.length > 0) {
-        customCourse = cc;
-      }
-    }
-
     return {
       payload: {
         format: 'basscours.full-backup',
@@ -132,8 +124,10 @@ export function parseUnifiedBackupJson(rawText: string): {
             : new Date().toISOString(),
         library: { folders: validFolders, songs: validSongs },
         progress: parsedProgress.state,
-        customCourse,
-      },
+        local: parsed.local && typeof parsed.local === 'object'
+          ? Object.fromEntries(Object.entries(parsed.local as Record<string, unknown>).filter((e): e is [string, string] => LOCAL_KEYS.includes(e[0]) && typeof e[1] === 'string'))
+          : undefined,
+          },
       error: null,
     };
   } catch {
@@ -146,11 +140,7 @@ export async function restoreUnifiedBackup(
 ): Promise<UnifiedBackupStats> {
   await saveLibraryBatch(payload.library.folders, payload.library.songs);
   saveCourseProgress(payload.progress);
-  if (payload.customCourse) {
-    saveCustomCourseDataset(payload.customCourse);
-  } else {
-    clearCustomCourseDataset();
-  }
+  for (const [key, value] of Object.entries(payload.local ?? {})) window.localStorage.setItem(key, value);
   return getUnifiedBackupStats(payload);
 }
 

@@ -1,7 +1,7 @@
 export type SongDifficulty = 'Débutant' | 'Intermédiaire' | 'Confirmé';
 export type SongMastery = 'nouveau' | 'en_cours' | 'maitrise';
-export type SongSourceType = 'builtin' | 'har' | 'local' | 'github';
-export type SongContentFormat = 'musicxml' | 'songsterr-json' | 'alphatex' | 'binary-base64';
+export type SongSourceType = 'har' | 'local';
+export type SongContentFormat = 'musicxml' | 'alphatex' | 'binary-base64';
 
 export interface LibraryFolder {
   id: string;
@@ -56,7 +56,7 @@ export interface LibrarySong {
   difficultyDimensions?: import('./songTaxonomy').SongDifficultyDimensions;
 }
 
-export interface LibraryBackupPayload {
+interface LibraryBackupPayload {
   format: 'basscours.library-backup';
   version: 2;
   exportedAt: string;
@@ -64,55 +64,17 @@ export interface LibraryBackupPayload {
   songs: LibrarySong[];
 }
 
-export const STYLE_PRESETS = [
-  'Rock Alternatif',
-  'Classic Rock',
-  'Funk / Soul',
-  'Pop / Indie',
-  'Metal / Hard Rock',
-  'Jazz / Blues',
-  'Reggae / Ska',
-  'Exercice / Gammes',
-];
-
 const DB_NAME = 'basscours_pollitos_db';
 const DB_VERSION = 2;
 const STORE_SONGS = 'songs';
 const STORE_FOLDERS = 'folders';
-const LS_META_KEY = 'basscours_library_seeded_v1';
-const LS_PURGE_KEY = 'basscours_library_purged_v4_20261224';
-const LS_IDB_PURGE_PENDING_KEY = 'basscours_idb_purge_pending_v4';
-
-function clearAllBassCoursLocalStorage(): void {
-  if (typeof localStorage === 'undefined') return;
-  const keysToRemove: string[] = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const k = localStorage.key(i);
-    if (k && k.startsWith('basscours')) {
-      keysToRemove.push(k);
-    }
-  }
-  for (const k of keysToRemove) {
-    localStorage.removeItem(k);
-  }
-}
-
-export function purgeLocalStorageBeforeMount(): void {
-  if (typeof localStorage === 'undefined') return;
-  if (localStorage.getItem(LS_PURGE_KEY) === '1') return;
-  clearAllBassCoursLocalStorage();
-  localStorage.setItem(LS_PURGE_KEY, '1');
-  localStorage.setItem(LS_META_KEY, '1');
-  localStorage.setItem(LS_IDB_PURGE_PENDING_KEY, '1');
-}
-
-export const DEFAULT_FOLDERS: LibraryFolder[] = [
+const DEFAULT_FOLDERS: LibraryFolder[] = [
   { id: 'folder-favorites-pollitos', name: 'Morceaux Pollitos', description: 'Mes titres essentiels à la basse', createdAt: 1 },
   { id: 'folder-rock', name: 'Rock & Grunge', description: 'Lignes de basse rock et alternatif', createdAt: 2 },
   { id: 'folder-groove', name: 'Groove & Exercices', description: 'Gammes, walking et exercices rythmiques', createdAt: 3 },
 ];
 
-export function normalizeSongKeyPart(value?: string): string {
+function normalizeSongKeyPart(value?: string): string {
   return (value ?? '')
     .toLowerCase()
     .normalize('NFD')
@@ -121,7 +83,7 @@ export function normalizeSongKeyPart(value?: string): string {
     .trim();
 }
 
-export function computeContentHash(text: string): string {
+function computeContentHash(text: string): string {
   let hash = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     hash ^= text.charCodeAt(i);
@@ -286,16 +248,6 @@ export function base64ToUint8(b64: string): Uint8Array {
   return bytes;
 }
 
-export async function clearAllLibrarySongs(): Promise<void> {
-  const db = await openDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_SONGS, 'readwrite');
-    tx.objectStore(STORE_SONGS).clear();
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-}
-
 export async function initializeAndLoadLibrary(_baseUrl: string): Promise<{
   folders: LibraryFolder[];
   songs: LibrarySong[];
@@ -305,35 +257,6 @@ export async function initializeAndLoadLibrary(_baseUrl: string): Promise<{
     txGetAll<LibraryFolder>(db, STORE_FOLDERS),
     txGetAll<LibrarySong>(db, STORE_SONGS),
   ]);
-
-  // One-time full clean-slate purge requested by user before re-importing fresh files
-  const needsIdbPurge =
-    typeof localStorage !== 'undefined' &&
-    (localStorage.getItem(LS_PURGE_KEY) !== '1' ||
-      localStorage.getItem(LS_IDB_PURGE_PENDING_KEY) === '1');
-  if (needsIdbPurge) {
-    if (songs.length > 0) {
-      await clearAllLibrarySongs();
-      songs = [];
-    }
-    if (folders.length > 0) {
-      await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction(STORE_FOLDERS, 'readwrite');
-        tx.objectStore(STORE_FOLDERS).clear();
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-      });
-      folders = [];
-    }
-    if (typeof localStorage !== 'undefined') {
-      if (localStorage.getItem(LS_PURGE_KEY) !== '1') {
-        clearAllBassCoursLocalStorage();
-      }
-      localStorage.removeItem(LS_IDB_PURGE_PENDING_KEY);
-      localStorage.setItem(LS_PURGE_KEY, '1');
-      localStorage.setItem(LS_META_KEY, '1');
-    }
-  }
 
   if (folders.length === 0) {
     for (const f of DEFAULT_FOLDERS) {

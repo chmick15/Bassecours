@@ -1,5 +1,6 @@
 import * as alphaTab from '@coderline/alphatab';
 import { SongsterrExportFile, SongsterrTrack } from './songsterrJson';
+import { restoreSyllableHyphens } from './syllableJoiner';
 
 export interface TimedLyricCue {
   tick: number;
@@ -12,7 +13,7 @@ export interface TimedLyricCue {
   joinPrev?: boolean;
 }
 
-export interface LyricPhraseToken {
+interface LyricPhraseToken {
   tick: number;
   endTick: number;
   text: string;
@@ -86,6 +87,8 @@ function parseSongsterrLyricChunks(raw: string): string[] {
     )
     // Separate attached extender underscores (e.g. "on___" -> "on ___") so alphaTab counts every skip beat
     .replace(/([^\s\-_])(_+)/g, '$1 $2')
+    // Some authors put the hyphen before the next syllable ("a -way"): move it where alphaTab expects it
+    .replace(/([^\s\-_]) +-(?=[^\s\-_])/g, '$1- ')
     .replace(/ +\+ +/g, '+')
     .replace(/^\n+/, '')
     .replace(/\s+$/, '');
@@ -172,6 +175,11 @@ function collapseRepeatInterleavedChunks(chunks: string[]): ParsedLyricUnit[] {
 function isSkippedOnFirstPass(bar: alphaTab.model.Bar | null | undefined): boolean {
   const alt = bar?.masterBar?.alternateEndings ?? 0;
   return alt !== 0 && (alt & 1) === 0;
+}
+
+/** True when every note of the beat is tied to the previous one: the voice just keeps singing. */
+function isHeldNote(beat: alphaTab.model.Beat): boolean {
+  return beat.notes.length > 0 && beat.notes.every((n) => n.isTieDestination);
 }
 
 function getBeatLocation(
@@ -443,20 +451,21 @@ export function getLyricCues(
         const rawChunks = parseSongsterrLyricChunks(block.text);
         if (rawChunks.length === 0) continue;
 
-        const units = collapseRepeatInterleavedChunks(rawChunks);
+        const units = collapseRepeatInterleavedChunks(restoreSyllableHyphens(rawChunks));
 
         let beat: alphaTab.model.Beat | null =
           staff.bars[block.startBar]?.voices[0]?.beats[0] ?? null;
 
         for (const unit of units) {
           // Strict Guitar Pro / alphaTab beat walking on Pass 1:
-          // skip empty/rest/grace beats AND volta alternate endings that don't include ending #1.
+          // skip empty/rest/grace beats, tied (held) notes that carry no new syllable, AND volta alternate endings that don't include ending #1.
           while (
             beat &&
             (beat.isEmpty ||
               beat.isRest ||
               beat.notes.length === 0 ||
               beat.graceType !== alphaTab.model.GraceType.None ||
+              isHeldNote(beat) ||
               isSkippedOnFirstPass(beat.voice?.bar))
           ) {
             beat = beat.nextBeat;
@@ -465,6 +474,11 @@ export function getLyricCues(
 
           if (unit.text) {
             const loc = getBeatLocation(beat, score);
+            // A syllable lasts as long as its note is held, within the bar
+            for (let held = beat.nextBeat; held && isHeldNote(held); held = held.nextBeat) {
+              if (held.voice.bar.index !== loc.barIndex) break;
+              loc.endTick = Math.max(loc.endTick, getBeatLocation(held, score).endTick);
+            }
             const existing = cuesByTick.get(loc.tick);
             if (!existing) {
               cuesByTick.set(loc.tick, {
@@ -582,7 +596,7 @@ export function getLyricCues(
 /**
  * Minimal structural subset of alphaTab.midi.MidiTickLookup (api.tickCache).
  */
-export interface MidiTickLookupLike {
+interface MidiTickLookupLike {
   masterBars?: Array<{
     start: number;
     end: number;
@@ -898,3 +912,8 @@ export function shiftLyricCuesByTicks(
   return shifted.sort((a, b) => a.tick - b.tick);
 }
 
+/** Syllable as sung text: the hyphen that links it to the next syllable is only a marker. */
+export function displaySyllable(tokens: LyricPhraseToken[], index: number): string {
+  const text = tokens[index].text;
+  return tokens[index + 1]?.joinPrev ? text.replace(/-$/, '') : text;
+}

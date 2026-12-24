@@ -1,6 +1,6 @@
-export type BeatSlotKind = 'attack' | 'accent' | 'sustain' | 'rest' | 'ghost';
+type BeatSlotKind = 'attack' | 'accent' | 'sustain' | 'rest' | 'ghost';
 
-export interface AnalyzedEvent {
+interface AnalyzedEvent {
   rawToken: string;
   isRest: boolean;
   isGhost: boolean;
@@ -13,7 +13,7 @@ export interface AnalyzedEvent {
   positionInBarQuarter: number; // 0..4 in 4/4
 }
 
-export interface AnalyzedBar {
+interface AnalyzedBar {
   barIndex: number;
   events: AnalyzedEvent[];
   gridResolution: 8 | 16; // eighth or sixteenth slots per 4/4 bar
@@ -39,20 +39,7 @@ export const OPEN_STRING_OPTIONS: Array<{
   { stringNum: 1, noteFr: 'Sol', letter: 'G', label: 'Sol (G)' },
 ];
 
-export interface GlobalOpenStringDrill {
-  id: string;
-  title: string;
-  shortLabel: string;
-  rhythmFormula: string;
-  counting: string;
-  description: string;
-  defaultBpm: number;
-  targetBpm: number;
-  /** Body generator receiving alphaTex string number (4=E, 3=A, 2=D, 1=G) */
-  buildAlphaTex: (stringNum: OpenStringNum, bpm?: number) => string;
-}
-
-export interface AlphaTexPedagogyAnalysis {
+interface AlphaTexPedagogyAnalysis {
   tempoBpm: number;
   barCount: number;
   bars: AnalyzedBar[];
@@ -85,8 +72,8 @@ const STRING_NAME_BY_AT: Record<number, string> = {
   5: 'B (Si)',
 };
 
-const EIGHTH_LABELS = ['1', '&', '2', '&', '3', '&', '4', '&'];
-const SIXTEENTH_LABELS = ['1', 'e', '&', 'a', '2', 'e', '&', 'a', '3', 'e', '&', 'a', '4', 'e', '&', 'a'];
+const EIGHTH_LABELS = ['1', 'et', '2', 'et', '3', 'et', '4', 'et'];
+const SIXTEENTH_LABELS = ['1', 'e', 'et', 'a', '2', 'e', 'et', 'a', '3', 'e', 'et', 'a', '4', 'e', 'et', 'a'];
 
 function formatBeatPosition(posQuarter: number, useSixteenths: boolean): string {
   const epsilon = 0.06;
@@ -407,8 +394,8 @@ export function analyzeAlphaTexForPedagogy(
   } else {
     rhythmTags.push('noires / rondes / blanches');
   }
-  if (hasRests) rhythmTags.push('silences actifs (étouffements)');
-  if (hasGhosts) rhythmTags.push('notes mortes (X)');
+  if (hasRests) rhythmTags.push('silences');
+  if (hasGhosts) rhythmTags.push('notes fantômes (x)');
 
   const rhythmHeadline = rhythmTags.join(' · ');
   const firstBar = analyzedBars[0];
@@ -420,7 +407,7 @@ export function analyzeAlphaTexForPedagogy(
 
   const metronomeSteps = [
     `1. Voix & pied (${slowBpm} BPM) : active le métronome sur 1-2-3-4. Tape du pied sur les temps et dis « ${
-      firstBar?.gridResolution === 16 ? '1 e & a 2 e & a' : '1 & 2 & 3 & 4 &'
+      firstBar?.gridResolution === 16 ? '1 e et a 2 e et a' : '1 et 2 et 3 et 4 et'
     } » en frappant dans tes mains uniquement sur les cases pleines.`,
     `2. Corde à vide (${slowBpm} BPM) : choisis ta corde à vide (Mi, La, Ré ou Sol). Main droite en alternance index–majeur stricte, sans toucher le manche.${
       hasRests ? ' Pose un doigt (ou la paume) pour couper net chaque case « stop ».' : ''
@@ -432,7 +419,7 @@ export function analyzeAlphaTexForPedagogy(
           : `cases ${minFret} à ${maxFret}`
         : 'selon la tablature'
     }) en gardant exactement le même placement rythmique.`,
-    `4. Montée progressive (vers ${targetBpm} BPM) : monte de +4 à +6 BPM seulement après 3 boucles consécutives propres, sans crispation.`,
+    `4. Montée progressive (vers ${targetBpm} BPM) : après 3 passages sans erreur, choisis la vitesse suivante. Si tu te crispes, reviens en arrière.`,
   ];
 
   const techniquePoints: string[] = [];
@@ -460,7 +447,7 @@ export function analyzeAlphaTexForPedagogy(
     techniquePoints.push('Deux doubles-croches + croche : 2 attaques rapides serrées (« 1-é ») puis une tenue plus longue sur le contretemps (« ET »), ou en galop « 1 · et-a ».');
   }
   if (hasRests) {
-    techniquePoints.push('Silences présents : un silence est joué ! Relâche la pression main gauche ET/OU pose un doigt main droite dès le début du « stop ».');
+    techniquePoints.push('Coupe chaque silence : relâche la main gauche ou pose un doigt de la main droite sur la corde.');
   }
   if (hasDotted) {
     techniquePoints.push('Note pointée : le point ajoute 50 % de durée (noire pointée = 3 croches complètes). Ne coupe pas la note trop tôt.');
@@ -508,160 +495,6 @@ function wrapOpenTex(title: string, bpm: number, bars: string): string {
     bars,
   ].join('\n');
 }
-
-/**
- * Global open-string rhythm drills usable everywhere in the application
- * (player toolbar, Parcours, Theory Lab, warm-up).
- */
-export const GLOBAL_OPEN_STRING_DRILLS: GlobalOpenStringDrill[] = [
-  {
-    id: 'open-quarters',
-    title: 'Cordes à vide — Noires régulières (I–M)',
-    shortLabel: 'Noires',
-    rhythmFormula: '♩ ♩ ♩ ♩ (1 · 2 · 3 · 4)',
-    counting: '1 · 2 · 3 · 4',
-    description: 'Alternance index–majeur régulière pour stabiliser le son, le volume et la posture sans la main gauche.',
-    defaultBpm: 72,
-    targetBpm: 100,
-    buildAlphaTex: (s, bpm = 72) => {
-      const n = `0.${s}`;
-      return wrapOpenTex(
-        `Cordes à vide — Noires (${OPEN_STRING_OPTIONS.find((o) => o.stringNum === s)?.noteFr ?? 'Mi'})`,
-        bpm,
-        `${n}.4 ${n} ${n} ${n} | ${n} ${n} ${n} ${n} | ${n} ${n} ${n} ${n} | ${n} ${n} ${n} ${n}`
-      );
-    },
-  },
-  {
-    id: 'open-eighths',
-    title: 'Cordes à vide — Croches égales',
-    shortLabel: 'Croches',
-    rhythmFormula: '♫ ♫ ♫ ♫ (1 & 2 & 3 & 4 &)',
-    counting: '1 · & · 2 · & · 3 · & · 4 · &',
-    description: 'Le moteur de base du rock, pop et soul : 8 notes parfaitement égales par mesure.',
-    defaultBpm: 76,
-    targetBpm: 120,
-    buildAlphaTex: (s, bpm = 76) => {
-      const n = `0.${s}`;
-      return wrapOpenTex(
-        `Cordes à vide — Croches (${OPEN_STRING_OPTIONS.find((o) => o.stringNum === s)?.noteFr ?? 'Mi'})`,
-        bpm,
-        Array(4).fill(`${n}.8 ${n} ${n} ${n} ${n} ${n} ${n} ${n}`).join(' | ')
-      );
-    },
-  },
-  {
-    id: 'open-two-16th-8th',
-    title: 'Cordes à vide — Deux doubles-croches + croche',
-    shortLabel: '2 doubles + croche',
-    rhythmFormula: '♬♪ (1-é-ET · 2-é-ET · 3-é-ET · 4-é-ET)',
-    counting: '1-é-ET · 2-é-ET · 3-é-ET · 4-é-ET',
-    description: 'Deux attaques rapides suivies d’une croche tenue sur le « ET ». Travaille d’abord très lentement avec mesures rallongées.',
-    defaultBpm: 60,
-    targetBpm: 100,
-    buildAlphaTex: (s, bpm = 60) => {
-      const n = `0.${s}`;
-      const bar = `${n}.16 ${n}.16 ${n}.8 ${n}.16 ${n}.16 ${n}.8 ${n}.16 ${n}.16 ${n}.8 ${n}.16 ${n}.16 ${n}.8`;
-      const altBar = `${n}.4 ${n}.16 ${n}.16 ${n}.8 ${n}.4 ${n}.16 ${n}.16 ${n}.8`;
-      return wrapOpenTex(
-        `Cordes à vide — 2 doubles + croche (${OPEN_STRING_OPTIONS.find((o) => o.stringNum === s)?.noteFr ?? 'Mi'})`,
-        bpm,
-        `${bar} | ${bar} | ${altBar} | ${altBar}`
-      );
-    },
-  },
-  {
-    id: 'open-gallop',
-    title: 'Cordes à vide — Croche + deux doubles (galop)',
-    shortLabel: 'Galop',
-    rhythmFormula: '♪♬ (1 · et-a · 2 · et-a)',
-    counting: '1-(é)-et-a · 2-(é)-et-a',
-    description: 'La figure inverse des deux doubles + croche : croche appuyée sur le temps puis 2 doubles-croches rebondies.',
-    defaultBpm: 64,
-    targetBpm: 112,
-    buildAlphaTex: (s, bpm = 64) => {
-      const n = `0.${s}`;
-      const bar = `${n}.8 ${n}.16 ${n}.16 ${n}.8 ${n}.16 ${n}.16 ${n}.8 ${n}.16 ${n}.16 ${n}.8 ${n}.16 ${n}.16`;
-      const altBar = `${n}.8 ${n}.16 ${n}.16 ${n}.4 ${n}.8 ${n}.16 ${n}.16 ${n}.4`;
-      return wrapOpenTex(
-        `Cordes à vide — Galop (${OPEN_STRING_OPTIONS.find((o) => o.stringNum === s)?.noteFr ?? 'Mi'})`,
-        bpm,
-        `${bar} | ${bar} | ${altBar} | ${altBar}`
-      );
-    },
-  },
-  {
-    id: 'open-dotted',
-    title: 'Cordes à vide — Noire pointée + croche',
-    shortLabel: 'Noire pointée',
-    rhythmFormula: '♩. ♪ (1 (..2) & · 3 (..4) &)',
-    counting: '1 · (& · 2) · ET · 3 · (& · 4) · ET',
-    description: 'La noire pointée dure 3 croches complètes avant la relance sur le contretemps.',
-    defaultBpm: 72,
-    targetBpm: 112,
-    buildAlphaTex: (s, bpm = 72) => {
-      const n = `0.${s}`;
-      return wrapOpenTex(
-        `Cordes à vide — Noire pointée (${OPEN_STRING_OPTIONS.find((o) => o.stringNum === s)?.noteFr ?? 'Mi'})`,
-        bpm,
-        `${n}.4{d} ${n}.8 ${n}.4{d} ${n}.8 | ${n}.4{d} ${n}.8 ${n}.4 ${n}.4 | ${n}.4{d} ${n}.8 ${n}.4{d} ${n}.8 | ${n}.4{d} ${n}.8 ${n}.2`
-      );
-    },
-  },
-  {
-    id: 'open-sync',
-    title: 'Cordes à vide — Syncopes & silences secs',
-    shortLabel: 'Syncopes',
-    rhythmFormula: '♪ 𝄾 𝄾 ♪ (étouffement actif)',
-    counting: '1 · (stop) · (stop) · ET · 3 · (stop) · 4 · ET',
-    description: 'Apprends à couper la corde à vide net avec la main gauche/droite exactement sur chaque silence.',
-    defaultBpm: 70,
-    targetBpm: 108,
-    buildAlphaTex: (s, bpm = 70) => {
-      const n = `0.${s}`;
-      return wrapOpenTex(
-        `Cordes à vide — Syncopes (${OPEN_STRING_OPTIONS.find((o) => o.stringNum === s)?.noteFr ?? 'Mi'})`,
-        bpm,
-        `${n}.8 r.8 r.8 ${n}.8 ${n}.8 r.8 ${n}.8 r.8 | ${n}.8 r.8 ${n}.8 r.8 r.8 ${n}.8 ${n}.8 ${n}.8 | r.8 ${n}.8 r.8 ${n}.8 ${n}.4 r.4 | ${n}.8 r.8 r.8 ${n}.8 ${n}.2`
-      );
-    },
-  },
-  {
-    id: 'open-triplets',
-    title: 'Cordes à vide — Triolets réguliers',
-    shortLabel: 'Triolets',
-    rhythmFormula: '3 notes / temps (tri-o-let)',
-    counting: 'tri-o-let · tri-o-let · tri-o-let · tri-o-let',
-    description: 'Division ternaire : 3 frappes parfaitement égales dans un temps au lieu de 2 ou 4.',
-    defaultBpm: 62,
-    targetBpm: 96,
-    buildAlphaTex: (s, bpm = 62) => {
-      const n = `0.${s}`;
-      const bar = `${n}.8{tu 3} ${n}.8{tu 3} ${n}.8{tu 3} `.repeat(4).trim();
-      return wrapOpenTex(
-        `Cordes à vide — Triolets (${OPEN_STRING_OPTIONS.find((o) => o.stringNum === s)?.noteFr ?? 'Mi'})`,
-        bpm,
-        `${bar} | ${bar} | ${n}.4 ${n}.8{tu 3} ${n}.8{tu 3} ${n}.8{tu 3} ${n}.4 ${n}.8{tu 3} ${n}.8{tu 3} ${n}.8{tu 3} | ${bar}`
-      );
-    },
-  },
-  {
-    id: 'open-cross-strings',
-    title: 'Travail des 4 cordes à vide (E–A–D–G)',
-    shortLabel: '4 cordes E-A-D-G',
-    rhythmFormula: 'Passages de cordes & étouffement',
-    counting: '1 & 2 & 3 & 4 & (corde suivante propre)',
-    description: 'Enchaîne Mi, La, Ré et Sol à vide en étouffant systématiquement la corde précédente pour un son studio.',
-    defaultBpm: 72,
-    targetBpm: 108,
-    buildAlphaTex: (_s, bpm = 72) =>
-      wrapOpenTex(
-        '4 Cordes à vide (Mi · La · Ré · Sol)',
-        bpm,
-        '0.4.4 0.4 0.3 0.3 | 0.2 0.2 0.1 0.1 | 0.4.8 0.4 0.3 0.3 0.2 0.2 0.1 0.1 | 0.1 0.1 0.2 0.2 0.3 0.3 0.4 0.4'
-      ),
-  },
-];
 
 /**
  * Extracts the real rhythmic skeleton (8 bars or full song) from ANY loaded alphaTab Score

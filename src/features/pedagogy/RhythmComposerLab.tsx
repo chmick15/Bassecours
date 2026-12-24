@@ -25,11 +25,11 @@ import { OPEN_STRING_OPTIONS, OpenStringNum } from './alphaTexPedagogy';
 import type { ActiveCourseExerciseContext } from './courseModel';
 import { VERIFIED_RHYTHM_SOURCES } from './verifiedSources';
 
-export type RhythmTimeSig = '4/4' | '3/4' | '6/8' | '12/8';
+type RhythmTimeSig = '4/4' | '3/4' | '6/8' | '12/8';
 
-export type RhythmDenom = 1 | 2 | 4 | 8 | 16;
+type RhythmDenom = 1 | 2 | 4 | 8 | 16;
 
-export interface RhythmToken {
+interface RhythmToken {
   id: string;
   kind: 'note' | 'rest';
   denom: RhythmDenom;
@@ -43,12 +43,12 @@ export interface RhythmToken {
   fret?: number;
 }
 
-export interface RhythmBarData {
+interface RhythmBarData {
   id: string;
   tokens: RhythmToken[];
 }
 
-export interface SavedCustomRhythm {
+interface SavedCustomRhythm {
   id: string;
   name: string;
   timeSig: RhythmTimeSig;
@@ -149,7 +149,7 @@ function nextId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${uidCounter}`;
 }
 
-export function tokenQuarterDuration(tok: RhythmToken): number {
+function tokenQuarterDuration(tok: RhythmToken): number {
   const base = 4 / tok.denom;
   const dotted = tok.dotted ? 1.5 : 1;
   const tup = tok.tuplet3 ? 2 / 3 : 1;
@@ -210,7 +210,7 @@ function decomposeQuarterRest(remaining: number): RhythmToken[] {
  * Compiles composer rhythm bars into strict, valid alphaTex syntax playable
  * in alphaTab with full notation, TAB rhythm stems, dots, ties, triplets and rests.
  */
-export function buildComposerAlphaTex(
+function buildComposerAlphaTex(
   bars: RhythmBarData[],
   timeSig: RhythmTimeSig,
   bpm: number,
@@ -366,7 +366,7 @@ const makeTok = (
   ...extra,
 });
 
-export const RHYTHM_COMPOSER_PRESETS: RhythmPreset[] = [
+const RHYTHM_COMPOSER_PRESETS: RhythmPreset[] = [
   {
     id: 'quarters-rests',
     label: 'Noires & silences propres',
@@ -390,7 +390,7 @@ export const RHYTHM_COMPOSER_PRESETS: RhythmPreset[] = [
     label: 'Croches égales rock/pop',
     timeSig: '4/4',
     bpm: 88,
-    source: 'Hal Leonard Bass Method (Ed Friedland)',
+    source: 'Figure courante, écrite pour Bass Cours',
     description: 'Pulsation de 8 croches régulières « 1 & 2 & 3 & 4 & » en alternance index–majeur.',
     buildBars: () => [
       {
@@ -406,7 +406,7 @@ export const RHYTHM_COMPOSER_PRESETS: RhythmPreset[] = [
     label: 'Noire pointée + croche (Soul)',
     timeSig: '4/4',
     bpm: 92,
-    source: 'Hal Leonard Bass Method (Ed Friedland)',
+    source: 'Figure courante, écrite pour Bass Cours',
     description: 'Figure « ♩. ♪ » (3 croches tenues + relance sur le « & ») typique des grooves soul/pop.',
     buildBars: () => [
       {
@@ -425,7 +425,7 @@ export const RHYTHM_COMPOSER_PRESETS: RhythmPreset[] = [
     label: 'Syncopes & notes mortes funk',
     timeSig: '4/4',
     bpm: 84,
-    source: 'Open Music Theory & Carol Kaye',
+    source: 'Figure courante, écrite pour Bass Cours',
     description: 'Mélange accents sur les temps, doubles-croches et notes mortes (X) sèches.',
     buildBars: () => [
       {
@@ -792,27 +792,14 @@ export function RhythmComposerLab({
   const handleOpenInAlphaTab = () => {
     stopPreview();
     const alphaTex = buildComposerAlphaTex(bars, timeSig, bpm, title, stringNum, keepPitches);
-    const metaString =
-      OPEN_STRING_OPTIONS.find((o) => o.stringNum === stringNum)?.noteFr ?? 'Mi';
     const ctx: ActiveCourseExerciseContext = {
       weekNum: 0,
-      weekTitle: 'Compositeur Rythmique',
       sessionId: 'RYTHME-COMPOSE',
-      sessionTitle: `${timeSig} · ${bpm} BPM`,
       exerciseName: title.trim() || 'Rythme personnalisé',
       description: `Exercice rythmique composé en ${timeSig} (${bars.length} mesure(s)). Travaille avec le métronome et le décompte automatique avant d’accélérer.`,
-      tablature: null,
-      noteTab: `${timeSig} · ${keepPitches ? 'Notes conservées' : `Corde à vide ${metaString}`}`,
-      repetitions: '3 boucles propres par palier',
-      critereReussite: `Placement exact sur le métronome (${metronomePattern === 'backbeat_24' ? 'backbeat 2 & 4' : metronomePattern === 'downbeat_only' ? 'temps 1 seul' : 'tous les temps'}) et silences nets à ${bpm} BPM.`,
       paliers: [Math.max(40, bpm - 16), Math.max(45, bpm - 8), bpm, Math.min(180, bpm + 10)],
       activeBpm: bpm,
-      rappelSecurite: 'Respiration fluide, épaules basses et alternance index–majeur régulière.',
-      positionMains: keepPitches
-        ? 'Main gauche proche des frettes, main droite régulière.'
-        : `Main droite en alternance index–majeur stricte sur la corde ${metaString} à vide.`,
       alphaTex,
-      stageRole: 'base',
     };
     onLaunchExercise(ctx, bpm);
   };
@@ -1372,7 +1359,7 @@ export function RhythmComposerLab({
           {/* Verified pedagogical sources */}
           <div className="rounded-lg border border-[#27243a] bg-[#0b0a12] p-3">
             <div className="text-[10px] font-semibold uppercase tracking-wide text-[#a39bb8]">
-              Sources vérifiées de la méthode rythmique
+              Pour aller plus loin
             </div>
             <div className="mt-1.5 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
               {VERIFIED_RHYTHM_SOURCES.map((src) => (

@@ -28,13 +28,6 @@ export const METRONOME_SOUND_OPTIONS: Array<{ id: MetronomeSound; label: string 
   { id: 'cowbell', label: 'Cloche (Cowbell)' },
 ];
 
-export const METRONOME_SUBDIVISION_OPTIONS: Array<{ value: MetronomeSubdivision; label: string }> = [
-  { value: 1, label: 'Noires (1×)' },
-  { value: 2, label: 'Croches (2×)' },
-  { value: 3, label: 'Triolets (3×)' },
-  { value: 4, label: 'Doubles (4×)' },
-];
-
 export const METRONOME_PATTERN_OPTIONS: Array<{
   value: MetronomePattern;
   label: string;
@@ -43,12 +36,12 @@ export const METRONOME_PATTERN_OPTIONS: Array<{
   { value: 'all', label: 'Tous les temps', hint: 'Standard (1–2–3–4)' },
   {
     value: 'backbeat_24',
-    label: 'Backbeat 2 & 4',
-    hint: 'Méthode Carol Kaye : clic sur caisse claire pour forcer le groove interne',
+    label: 'Temps 2 et 4',
+    hint: 'Le clic tombe là où joue souvent la caisse claire : à toi de sentir les temps 1 et 3',
   },
   {
     value: 'downbeat_only',
-    label: 'Temps 1 seul',
+    label: 'Temps 1 seulement',
     hint: 'Défi de stabilité : garde les temps 2–3–4 sans assistance',
   },
 ];
@@ -294,7 +287,7 @@ export function playMetronomeClick(
   scheduleClickAtTime(ctx, cfg, kind, t);
 }
 
-export interface CountInScheduleOptions {
+interface CountInScheduleOptions {
   beatsPerBar: number;
   bpm: number;
   onVisualBeat: (beatIdx: number) => void;

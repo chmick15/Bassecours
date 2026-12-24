@@ -1,14 +1,13 @@
 import {
   CheckCircle2,
-  Compass,
   Play,
   Volume2,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { playBassReferenceMidi } from '../../lib/bassTonePlayer';
-import type { StructuredExercise, StructuredNotion } from './structuredCurriculum';
+import type { ActiveCourseExerciseContext } from './courseModel';
 
-export interface ScaleDefinition {
+interface ScaleDefinition {
   id: string;
   name: string;
   shortName: string;
@@ -44,9 +43,9 @@ export const BASS_SCALES_CATALOG: ScaleDefinition[] = [
     degrees: ['1', '♭3', '4', '5', '♭7'],
     semitones: [0, 3, 5, 7, 10],
     colorMood: 'Énergique, directe, groovy',
-    whenToUse: 'La gamme n°1 en rock, blues, funk et soul : aucune « mauvaise note » sur un accord mineur ou blues.',
+    whenToUse: 'Très utilisée en rock, blues, funk et soul. Bon point de départ pour improviser sur un accord mineur ou un blues.',
     bassTip: 'Visualise la boîte de 4 cases : 2 notes par corde seulement ! Idéale pour improviser dès le début.',
-    fingerPatternNote: 'Doigté boîte : 1–4 (corde E) · 1–3 (corde A) · 1–3 (corde D, octave).',
+    fingerPatternNote: 'Doigté : 1–4 (corde E) · 1–3 (corde A) · 1–3 (corde D, octave).',
     suggestedBpm: { min: 68, target: 112 },
   },
   {
@@ -70,8 +69,8 @@ export const BASS_SCALES_CATALOG: ScaleDefinition[] = [
     degrees: ['1', '2', '3', '5', '6'],
     semitones: [0, 2, 4, 7, 9],
     colorMood: 'Chaleureuse, Motown, optimiste',
-    whenToUse: 'Soul, Motown, pop, country, grooves lumineux sur accords majeurs.',
-    bassTip: 'Indispensable pour créer des lignes rondes et mélodiques qui évitent toute tension.',
+    whenToUse: 'Soul, Motown, pop, country, sur des accords majeurs.',
+    bassTip: 'Indispensable pour créer des lignes rondes et mélodiques avec peu de tensions.',
     fingerPatternNote: 'Doigté mobile : 2–4 (corde E) · 1–4 (corde A) · 1–4 (corde D).',
     suggestedBpm: { min: 68, target: 108 },
   },
@@ -97,7 +96,7 @@ export const BASS_SCALES_CATALOG: ScaleDefinition[] = [
     semitones: [0, 2, 3, 5, 7, 9, 10],
     colorMood: 'Funk, jazz-funk, classe et fluide',
     whenToUse: 'Funk, acid-jazz, disco, groove mineur lumineux (la sixte majeure « 6 » fait toute la différence !).',
-    bassTip: 'Compare Mineure naturelle (♭6) et Dorien (6 naturelle) : cette seule note transforme un rock sombre en funk.',
+    bassTip: 'Compare Mineure naturelle (♭6) et Dorien (6 naturelle) : une seule note change toute la couleur.',
     fingerPatternNote: 'Doigté : 1–3–4 (corde E) · 1–3 (corde A) · 1–2–4 (corde D).',
     suggestedBpm: { min: 66, target: 102 },
   },
@@ -116,7 +115,7 @@ export const BASS_SCALES_CATALOG: ScaleDefinition[] = [
   },
 ];
 
-const ROOT_OPTIONS: Array<{ label: string; noteFr: string; midi: number; stringNum: 4 | 3; fret: number }> = [
+export const ROOT_OPTIONS: Array<{ label: string; noteFr: string; midi: number; stringNum: 4 | 3; fret: number }> = [
   { label: 'E', noteFr: 'Mi', midi: 28, stringNum: 4, fret: 0 },
   { label: 'F', noteFr: 'Fa', midi: 29, stringNum: 4, fret: 1 },
   { label: 'G', noteFr: 'Sol', midi: 31, stringNum: 4, fret: 3 },
@@ -134,11 +133,20 @@ const STRING_OPEN_MIDI: Record<1 | 2 | 3 | 4, number> = {
   4: 28,
 };
 
-const NOTE_NAMES_FR = ['Do', 'Do#', 'Ré', 'Mib', 'Mi', 'Fa', 'Fa#', 'Sol', 'Lab', 'La', 'Sib', 'Si'];
+const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+const LETTERS_FR = ['Do', 'Ré', 'Mi', 'Fa', 'Sol', 'La', 'Si'];
+const LETTER_PC = [0, 2, 4, 5, 7, 9, 11];
+
+/** Une gamme utilise chaque lettre une fois : la 3ce de Mi est un Sol (Sol#), jamais un Lab. */
+function noteName(rootLabel: string, degree: string, midi: number): string {
+  const step = (LETTERS.indexOf(rootLabel[0]) + Number.parseInt(degree.replace(/\D/g, ''), 10) - 1) % 7;
+  const diff = ((midi - LETTER_PC[step] + 6 + 144) % 12) - 6;
+  return `${LETTERS_FR[step]}${diff > 0 ? '#'.repeat(diff) : 'b'.repeat(-diff)}`;
+}
 
 const SCALES_STORAGE_KEY = 'basscours_mastered_scales_v1';
 
-export function loadMasteredScaleIds(): string[] {
+function loadMasteredScaleIds(): string[] {
   if (typeof localStorage === 'undefined') return [];
   try {
     const raw = localStorage.getItem(SCALES_STORAGE_KEY);
@@ -150,7 +158,7 @@ export function loadMasteredScaleIds(): string[] {
   }
 }
 
-export function saveMasteredScaleIds(ids: string[]): void {
+function saveMasteredScaleIds(ids: string[]): void {
   if (typeof localStorage === 'undefined') return;
   try {
     localStorage.setItem(SCALES_STORAGE_KEY, JSON.stringify([...new Set(ids)]));
@@ -172,38 +180,24 @@ interface FretPos {
  * Picks a clean ergonomic bass position (lowest compact fret box starting from rootFret)
  * for each scale note including the octave.
  */
-function buildErgonomicScalePositions(
+export function buildErgonomicScalePositions(
   scale: ScaleDefinition,
   root: (typeof ROOT_OPTIONS)[number]
 ): FretPos[] {
   const targetMidis = [...scale.semitones.map((s) => root.midi + s), root.midi + 12];
-  const minBox = root.fret === 0 ? 0 : Math.max(0, root.fret - 2);
-  const maxBox = root.fret === 0 ? 4 : root.fret + 4;
+  // Même règle que les exercices du cours : une fenêtre de 5 cases autour de la fondamentale, corde la plus grave d'abord.
+  const low = Math.max(0, root.fret - 1);
 
   return targetMidis.map((midi, idx) => {
     const isOctave = idx === targetMidis.length - 1;
     const degree = isOctave ? '8' : scale.degrees[idx] ?? '•';
-    let best: { stringNum: 1 | 2 | 3 | 4; fret: number; score: number } | null = null;
-
-    for (const s of [4, 3, 2, 1] as const) {
-      const fret = midi - STRING_OPEN_MIDI[s];
-      if (fret < 0 || fret > 17) continue;
-      let score = 0;
-      if (fret >= minBox && fret <= maxBox) score += 100;
-      score -= Math.abs(fret - root.fret) * 4;
-      if (root.fret === 0 && fret === 0) score += 25;
-      if (!best || score > best.score) {
-        best = { stringNum: s, fret, score };
-      }
-    }
-
-    const chosen = best ?? { stringNum: root.stringNum, fret: Math.max(0, midi - STRING_OPEN_MIDI[root.stringNum]) };
+    const stringNum = ([4, 3, 2, 1] as const).find((s) => midi - STRING_OPEN_MIDI[s] >= low && midi - STRING_OPEN_MIDI[s] <= low + 4) ?? root.stringNum;
     return {
       midi,
-      fret: chosen.fret,
-      stringNum: chosen.stringNum,
+      fret: midi - STRING_OPEN_MIDI[stringNum],
+      stringNum,
       degree,
-      noteFr: NOTE_NAMES_FR[((midi % 12) + 12) % 12],
+      noteFr: noteName(root.label, degree, midi),
       isRoot: idx === 0 || isOctave,
     };
   });
@@ -211,7 +205,7 @@ function buildErgonomicScalePositions(
 
 type ScaleExerciseKind = 'updown' | 'thirds' | 'arpeggio' | 'groove';
 
-function buildScaleExerciseAlphaTex(
+export function buildScaleExerciseAlphaTex(
   scale: ScaleDefinition,
   root: (typeof ROOT_OPTIONS)[number],
   positions: FretPos[],
@@ -228,7 +222,8 @@ function buildScaleExerciseAlphaTex(
       : 'Groove musical'
   }`;
 
-  const tok = (p: FretPos, dur?: number) => `${p.fret}.${p.stringNum}${dur ? `.${dur}` : ''}`;
+  // Un bémol s'écrit bémol : sans cette indication, la portée afficherait le dièse équivalent.
+  const tok = (p: FretPos, dur?: number) => `${p.fret}.${p.stringNum}${/b$/.test(p.noteFr) ? '{acc b}' : ''}${dur ? `.${dur}` : ''}`;
 
   let bars: string[] = [];
   const asc = positions;
@@ -278,7 +273,7 @@ function buildScaleExerciseAlphaTex(
     const third = findDeg(['3', '♭3'], asc[1] ?? r);
     const step = findDeg(['2', '♭3', '3'], asc[1] ?? r);
     const fifth = findDeg(['5'], asc[asc.length - 2] ?? r);
-    const color = findDeg(['♭7', '7', '6'], fifth);
+    const color = ['♭7', '7', '6'].map((d) => asc.find((p) => p.degree === d)).find(Boolean) ?? fifth;
     const oct = asc[asc.length - 1];
     bars = [
       `${tok(r, 4)}{d} ${tok(third, 8)} ${tok(fifth, 4)} ${tok(r, 4)}`,
@@ -299,14 +294,12 @@ function buildScaleExerciseAlphaTex(
 }
 
 interface ScalesDidacticLabProps {
-  onLaunchExercise: (exercise: StructuredExercise, notion: StructuredNotion) => void;
-  onMasteryChange?: () => void;
+  onLaunchExercise: (ctx: ActiveCourseExerciseContext, bpm: number) => void;
   externalScaleId?: string | null;
 }
 
 export function ScalesDidacticLab({
   onLaunchExercise,
-  onMasteryChange,
   externalScaleId,
 }: ScalesDidacticLabProps) {
   const [selectedScaleId, setSelectedScaleId] = useState<string>(BASS_SCALES_CATALOG[0].id);
@@ -331,6 +324,9 @@ export function ScalesDidacticLab({
     [selectedRootLabel]
   );
 
+  const previewTimers = useRef<number[]>([]);
+  useEffect(() => () => previewTimers.current.forEach((t) => window.clearTimeout(t)), []);
+
   const positions = useMemo(
     () => buildErgonomicScalePositions(activeScale, activeRoot),
     [activeScale, activeRoot]
@@ -347,7 +343,6 @@ export function ScalesDidacticLab({
     setMasteredIds((prev) => {
       const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
       saveMasteredScaleIds(next);
-      onMasteryChange?.();
       return next;
     });
   };
@@ -360,40 +355,16 @@ export function ScalesDidacticLab({
       kind,
       activeScale.suggestedBpm.min
     );
-    const ex: StructuredExercise = {
-      id: `scale-${activeScale.id}-${activeRoot.label}-${kind}`,
-      notion_id:
-        activeScale.id === 'minor-pentatonic'
-          ? 'notion-05-minor-pentatonic'
-          : 'notion-06-major-scale-form',
-      title: `${activeScale.shortName} de ${activeRoot.noteFr} · ${label}`,
+    const { min, target } = activeScale.suggestedBpm;
+    onLaunchExercise({
+      weekNum: 0,
+      sessionId: 'OUTIL-gammes',
+      exerciseName: `${activeScale.shortName} de ${activeRoot.noteFr} · ${label}`,
       description: `${activeScale.name} (${activeScale.formulaIntervals}). ${activeScale.fingerPatternNote}`,
+      paliers: [0, 1, 2, 3].map((i) => Math.round(min + ((target - min) * i) / 3)),
+      activeBpm: min,
       alphaTex,
-      targetBpm: activeScale.suggestedBpm.target,
-      minBpm: activeScale.suggestedBpm.min,
-      loopBars: 4,
-      type: 'gamme',
-      maxRhythmSubdivision: kind === 'groove' ? 'sixteenth' : 'eighth',
-      repetitions: '4 boucles lentes en nommant chaque degré (1, 3, 5, 8…) puis décale d’une case',
-      validationHint: 'Son net sans frise, doigtés réguliers et résolution sur la fondamentale.',
-      positionMains: activeScale.fingerPatternNote,
-    };
-    const notion: StructuredNotion = {
-      id: ex.notion_id,
-      title: activeScale.name,
-      description: activeScale.whenToUse,
-      month: activeScale.id === 'major' || activeScale.id === 'minor-pentatonic' ? 1 : 3,
-      weekRange: 'Gammes',
-      prerequisites: [],
-      exerciseIds: [ex.id],
-      validationCriteria: 'Monter, descendre et improviser une phrase courte dans 2 tonalités.',
-      styleTags: ['gammes', 'théorie'],
-      linkedWeeks: [],
-      maxRhythmSubdivision: kind === 'groove' ? 'sixteenth' : 'eighth',
-      autonomyCodes: ['C', 'D'],
-      includesBassClef: true,
-    };
-    onLaunchExercise(ex, notion);
+    }, min);
   };
 
   const isMastered = masteredIds.includes(activeScale.id);
@@ -401,18 +372,6 @@ export function ScalesDidacticLab({
   return (
     <section id="scales-didactic-lab" className="rounded-xl border border-emerald-500/35 bg-[#11161d] p-4 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-emerald-300">
-            <Compass className="h-3.5 w-3.5" />
-            Atelier Gammes Didactiques · Maîtriser le manche
-          </div>
-          <h3 className="mt-0.5 font-['Outfit'] text-base font-bold text-white">
-            Comprendre, écouter et jouer les gammes essentielles de la basse
-          </h3>
-          <p className="mt-0.5 text-xs text-[#a3b3c6]">
-            {masteredIds.length}/{BASS_SCALES_CATALOG.length} gammes maîtrisées — chaque gamme validée enrichit aussi ton score « % jouable » dans la bibliothèque.
-          </p>
-        </div>
 
         <button
           type="button"
@@ -498,9 +457,8 @@ export function ScalesDidacticLab({
           <button
             type="button"
             onClick={() => {
-              positions.forEach((p, idx) => {
-                window.setTimeout(() => playBassReferenceMidi(p.midi, 0.55, 0.22), idx * 280);
-              });
+              previewTimers.current.forEach((t) => window.clearTimeout(t));
+              previewTimers.current = positions.map((p, idx) => window.setTimeout(() => playBassReferenceMidi(p.midi, 0.55, 0.22), idx * 280));
             }}
             className="inline-flex items-center gap-1 rounded-md border border-emerald-500/45 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/25"
           >

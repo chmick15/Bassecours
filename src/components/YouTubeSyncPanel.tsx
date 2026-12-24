@@ -187,6 +187,8 @@ export function YouTubeSyncPanel({
   const wasPlayingBeforeBufferRef = useRef<boolean>(false);
   const failedVideoIdsRef = useRef<Set<string>>(new Set());
   const startWatchdogRef = useRef<number | null>(null);
+  // Play was requested and no video has started yet: a replacement video must start by itself
+  const wantsPlayRef = useRef(false);
   const videosRef = useRef(videos);
   const selectedVideoIdRef = useRef(selectedVideoId);
 
@@ -235,7 +237,6 @@ export function YouTubeSyncPanel({
   const [showSettings, setShowSettings] = useState(false);
   const [liveDriftSec, setLiveDriftSec] = useState<number | null>(null);
   const [appliedYtRate, setAppliedYtRate] = useState<number>(1);
-  const [liveLocalRate, setLiveLocalRate] = useState<number>(1);
 
   const clearStartWatchdog = () => {
     if (startWatchdogRef.current !== null) {
@@ -247,7 +248,8 @@ export function YouTubeSyncPanel({
   const startPlayerAtCurrentTab = (allowWatchdog = true): boolean => {
     const player = playerRef.current;
     const vid = selectedVideoIdRef.current;
-    if (!player || !readyRef.current || !vid) return false;
+    if (!player || !readyRef.current || !vid || failedVideoIdsRef.current.has(vid)) return false;
+    wantsPlayRef.current = true;
     try {
       const targetSec = resolveYoutubeTimeFromSyncPoints(
         tabCurrentMsRef.current / 1000,
@@ -301,6 +303,7 @@ export function YouTubeSyncPanel({
     const ctrl: YouTubeSyncController = {
       play: () => startPlayerAtCurrentTab(true),
       pause: () => {
+        wantsPlayRef.current = false;
         clearStartWatchdog();
         setAutoplayBlockedHint(false);
         const player = playerRef.current;
@@ -326,6 +329,7 @@ export function YouTubeSyncPanel({
   const videoListSignature = videos.map((v) => v.videoId).join(',');
   useEffect(() => {
     failedVideoIdsRef.current.clear();
+    wantsPlayRef.current = false;
     setFallbackNotice('');
     setAutoplayBlockedHint(false);
   }, [videoListSignature]);
@@ -384,6 +388,8 @@ export function YouTubeSyncPanel({
     }
 
     let cancelled = false;
+    // Choosing a video (again) always gives it a fresh try
+    failedVideoIdsRef.current.delete(selectedVideoId);
     setYtError('');
     setYtPlaying(false);
     wasPlayingBeforeBufferRef.current = false;
@@ -400,7 +406,10 @@ export function YouTubeSyncPanel({
       .then(() => {
         if (cancelled || !playerContainerRef.current || !window.YT?.Player) return;
 
-        if (playerRef.current && readyRef.current) {
+        // Player still starting: onReady will load whatever video is selected by then
+        if (playerRef.current && !readyRef.current) return;
+
+        if (playerRef.current) {
           if (lastLoadedVideoRef.current !== selectedVideoId) {
             lastLoadedVideoRef.current = selectedVideoId;
             const targetSec = resolveYoutubeTimeFromSyncPoints(
@@ -412,7 +421,7 @@ export function YouTubeSyncPanel({
             setYtReady(true);
             setYtBuffering(false);
             setLiveDriftSec(null);
-            if (isTabPlayingRef.current) {
+            if (isTabPlayingRef.current || wantsPlayRef.current) {
               lastCommandRef.current = { target: true, at: performance.now() };
               playerRef.current.loadVideoById(selectedVideoId, targetSec);
             } else {
@@ -430,7 +439,10 @@ export function YouTubeSyncPanel({
         playerContainerRef.current.appendChild(mountEl);
         lastLoadedVideoRef.current = selectedVideoId;
 
-        playerRef.current = new window.YT.Player(mountEl, {
+        // One player serves every video, so its events must outlive this effect run: only a
+        // destroyed or replaced player is ignored (never the effect's own `cancelled` flag).
+        const isStale = () => playerRef.current !== createdPlayer;
+        const createdPlayer: YouTubePlayerInstance = new window.YT.Player(mountEl, {
           videoId: selectedVideoId,
           playerVars: {
             enablejsapi: 1,
@@ -441,12 +453,14 @@ export function YouTubeSyncPanel({
           },
           events: {
             onReady: () => {
-              if (cancelled) return;
+              if (isStale()) return;
               readyRef.current = true;
               setYtReady(true);
               setYtBuffering(false);
-              const player = playerRef.current;
-              if (!player) return;
+              const player = createdPlayer;
+              const videoId = selectedVideoIdRef.current;
+              const videoChanged = videoId !== lastLoadedVideoRef.current;
+              lastLoadedVideoRef.current = videoId;
               const startSec = resolveYoutubeTimeFromSyncPoints(
                 tabCurrentMsRef.current / 1000,
                 offsetSecRef.current,
@@ -464,25 +478,25 @@ export function YouTubeSyncPanel({
 
                 // CRITICAL: NEVER call seekTo() + pauseVideo() on an unstarted YT iframe!
                 // Doing so kicks YouTube into BUFFERING (3) permanently until another video is loaded.
-                if (isTabPlayingRef.current) {
+                if (isTabPlayingRef.current || wantsPlayRef.current) {
                   lastAutoSeekAtRef.current = performance.now();
                   lastCommandRef.current = { target: true, at: performance.now() };
-                  if (startSec > 0.25) {
-                    player.loadVideoById(selectedVideoId, startSec);
+                  if (videoChanged || startSec > 0.25) {
+                    player.loadVideoById(videoId, startSec);
                   } else {
                     player.playVideo();
                   }
-                } else if (startSec > 0.25) {
+                } else if (videoChanged || startSec > 0.25) {
                   lastAutoSeekAtRef.current = performance.now();
                   lastCommandRef.current = { target: false, at: performance.now() };
-                  player.cueVideoById(selectedVideoId, startSec);
+                  player.cueVideoById(videoId, startSec);
                 }
               } catch {
                 // Ignore transient YT API error
               }
             },
             onStateChange: (ev) => {
-              if (cancelled) return;
+              if (isStale()) return;
               // -1 UNSTARTED, 0 ENDED, 1 PLAYING, 2 PAUSED, 3 BUFFERING, 5 CUED
               if (ev.data === -1 || ev.data === 5) {
                 setYtBuffering(false);
@@ -509,6 +523,7 @@ export function YouTubeSyncPanel({
               setYtPlaying(nowPlaying);
 
               if (nowPlaying) {
+                wantsPlayRef.current = false;
                 clearStartWatchdog();
                 setAutoplayBlockedHint(false);
                 wasPlayingBeforeBufferRef.current = false;
@@ -525,20 +540,20 @@ export function YouTubeSyncPanel({
               onYtStateChangeRef.current?.(nowPlaying);
             },
             onError: (ev) => {
-              if (cancelled) return;
+              if (isStale()) return;
               clearStartWatchdog();
               setAutoplayBlockedHint(false);
               setYtBuffering(false);
               setYtPlaying(false);
               const code = ev?.data;
-              const failedId = selectedVideoIdRef.current;
+              const failedId = lastLoadedVideoRef.current;
               if (failedId) {
                 failedVideoIdsRef.current.add(failedId);
               }
               const alt = videosRef.current.find(
                 (v) => v.videoId && !failedVideoIdsRef.current.has(v.videoId)
               );
-              if (alt && (code === 5 || code === 100 || code === 101 || code === 150)) {
+              if (alt && (code === 5 || code === 100 || code === 101 || code === 150 || code === 153)) {
                 const reason = `Version précédente indisponible sur YouTube (code ${code}) — bascule automatique vers « ${alt.label} ».`;
                 setFallbackNotice(reason);
                 if (onAutoFallbackRef.current) {
@@ -548,7 +563,12 @@ export function YouTubeSyncPanel({
                 }
                 return;
               }
-              if (code === 101 || code === 150) {
+              wantsPlayRef.current = false;
+              if (failedVideoIdsRef.current.size > 1) {
+                setYtError(
+                  `Aucune des ${failedVideoIdsRef.current.size} vidéos n’est lisible ici (code ${code ?? '?'}) — joue avec le son de la tablature ou colle un autre lien.`
+                );
+              } else if (code === 101 || code === 150) {
                 setYtError(`Lecture intégrée bloquée par YouTube (code ${code}) — essayez une autre version ou un lien perso.`);
               } else if (code === 100) {
                 setYtError('Vidéo introuvable ou privée (code 100) — essayez une autre version.');
@@ -564,6 +584,7 @@ export function YouTubeSyncPanel({
             },
           },
         });
+        playerRef.current = createdPlayer;
       })
       .catch((err) => {
         if (!cancelled) {
@@ -651,6 +672,9 @@ export function YouTubeSyncPanel({
     const player = playerRef.current;
     if (!open || !isOnline || !player || !readyRef.current || !selectedVideoId) return;
     try {
+      // Une vidéo jamais lancée démarrerait toute seule : elle prendra la bonne position à la lecture
+      const state = player.getPlayerState?.();
+      if (state === -1 || state === 5) return;
       const targetSec = resolveYoutubeTimeFromSyncPoints(
         tabCurrentMsRef.current / 1000,
         offsetSecRef.current,
@@ -718,7 +742,6 @@ export function YouTubeSyncPanel({
         const actualTabSec = readAccurateTabSec();
         const drift = actualTabSec - targetTabSec;
         setLiveDriftSec(Math.round(drift * 100) / 100);
-        setLiveLocalRate(localRate);
 
         onYtMasterTickRef.current?.({
           ytSec: smoothYtSec,
@@ -892,7 +915,7 @@ export function YouTubeSyncPanel({
                 <div className="flex flex-wrap items-center gap-2 min-w-0">
                   <Youtube className="h-4 w-4 shrink-0 text-red-400" />
                   <span className="font-['Outfit'] text-xs font-semibold text-white whitespace-nowrap">
-                    YouTube synchro
+                    Vidéo
                   </span>
                   {selectedVideoId && (
                     <span className="inline-flex items-center gap-1 text-[11px] text-[#a39bb8] whitespace-nowrap">
@@ -904,13 +927,7 @@ export function YouTubeSyncPanel({
                             className={`h-3 w-3 ${syncGood ? 'text-emerald-400' : 'text-amber-400'}`}
                           />
                           <span className={syncGood ? 'text-emerald-300' : 'text-amber-300'}>
-                            {ytPlaying
-                              ? liveDriftSec === null
-                                ? 'Maître YT'
-                                : syncGood
-                                ? `Verrouillé YT (${liveLocalRate.toFixed(2)}×)`
-                                : `Calage ${liveDriftSec >= 0 ? '+' : ''}${liveDriftSec.toFixed(2)}s`
-                              : 'Prêt (YT maître)'}
+                            {!ytPlaying ? 'Prête' : liveDriftSec === null || syncGood ? 'Synchronisée' : 'Synchronisation…'}
                           </span>
                         </>
                       ) : (
@@ -918,7 +935,7 @@ export function YouTubeSyncPanel({
                       )}
                     </span>
                   )}
-                  {rateMismatch && ytReady && (
+                  {showSettings && rateMismatch && ytReady && (
                     <span
                       className="text-[11px] font-mono text-amber-300 whitespace-nowrap tabular-nums"
                       title="YouTube arrondit la vitesse aux paliers standard (50%, 75%, 100%, 125%…)"
@@ -956,7 +973,7 @@ export function YouTubeSyncPanel({
                     title="Réglage fin du décalage et lien YouTube personnalisé"
                   >
                     <Sliders className="h-3 w-3" />
-                    Réglages
+                    Décalage
                   </button>
                   <button
                     type="button"
@@ -996,8 +1013,8 @@ export function YouTubeSyncPanel({
                   }`}
                   title={
                     synthMutedForYoutube
-                      ? 'Synthé coupé par défaut avec YouTube — cliquer pour l’activer en plus'
-                      : 'Synthé actif par-dessus la vidéo YouTube — cliquer pour le couper'
+                      ? 'Tu entends seulement la vidéo'
+                      : 'Tu entends la vidéo et la tablature'
                   }
                 >
                   {synthMutedForYoutube ? (
@@ -1005,9 +1022,10 @@ export function YouTubeSyncPanel({
                   ) : (
                     <Volume2 className="h-3 w-3 text-emerald-400" />
                   )}
-                  {synthMutedForYoutube ? 'Synthé coupé · Activer' : 'Synthé + YT actifs'}
+                  {synthMutedForYoutube ? 'Ajouter le son de la tablature' : 'Couper le son de la tablature'}
                 </button>
 
+                {showSettings && (<>
                 <div className="flex items-center gap-1 text-[11px] font-mono text-[#a39bb8] tabular-nums">
                   <button
                     type="button"
@@ -1068,11 +1086,26 @@ export function YouTubeSyncPanel({
                   <ExternalLink className="h-3 w-3" />
                   Chercher
                 </a>
+                </>)}
               </div>
 
               {autoplayBlockedHint && selectedVideoId && !ytError && !ytPlaying && (
                 <p className="text-[11px] leading-snug text-amber-300">
-                  La vidéo n’a pas démarré automatiquement : cliquez une fois sur le lecteur YouTube (en haut à gauche) pour autoriser la lecture synchronisée.
+                  La vidéo n’a pas démarré automatiquement : clique une fois sur le lecteur YouTube (en haut à gauche) pour autoriser la lecture synchronisée.
+                </p>
+              )}
+
+              {/* Many rights holders refuse embedding on a bare IP address but accept localhost */}
+              {(fallbackNotice || ytError) && window.location.hostname === '127.0.0.1' && (
+                <p className="text-[11px] leading-snug text-amber-200">
+                  Astuce : YouTube refuse davantage de vidéos sur 127.0.0.1. Ouvre plutôt{' '}
+                  <a
+                    href={`http://localhost:${window.location.port}/`}
+                    className="font-semibold underline hover:text-white"
+                  >
+                    localhost:{window.location.port}
+                  </a>{' '}
+                  (bibliothèque séparée : utilise « Sauvegarde globale » puis « Restaurer tout » pour la transférer).
                 </p>
               )}
 
@@ -1273,10 +1306,6 @@ export function YouTubeSyncPanel({
                       ))}
                     </div>
                   )}
-                  <p className="mt-2 border-t border-[#241e33] pt-1.5 text-[10px] leading-relaxed text-[#7c7396]">
-                    Astuce HAR : lors d’une capture manuelle dans ton navigateur, si le fichier inclut{' '}
-                    <span className="font-mono text-[#a39bb8]">/api/video-points/…/list</span>, ces repères sont importés automatiquement ici (aucun accès automatisé à Songsterr n’est effectué).
-                  </p>
                 </div>
               )}
             </div>

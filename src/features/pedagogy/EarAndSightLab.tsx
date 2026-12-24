@@ -14,7 +14,7 @@ interface IntervalOption {
 const INTERVAL_OPTIONS: IntervalOption[] = [
   {
     id: 'm2',
-    label: '2nde mineure (½ ton)',
+    label: 'Seconde mineure (½ ton)',
     semitones: 1,
     level: 'full',
     shapeTip: '1 case au-dessus sur la même corde',
@@ -22,7 +22,7 @@ const INTERVAL_OPTIONS: IntervalOption[] = [
   },
   {
     id: 'M2',
-    label: '2nde majeure (1 ton)',
+    label: 'Seconde majeure (1 ton)',
     semitones: 2,
     level: 'base',
     shapeTip: '2 cases au-dessus sur la même corde',
@@ -30,58 +30,58 @@ const INTERVAL_OPTIONS: IntervalOption[] = [
   },
   {
     id: 'm3',
-    label: '3ce mineure',
+    label: 'Tierce mineure',
     semitones: 3,
     level: 'base',
-    shapeTip: '3 cases au-dessus ou -2 cases, +1 corde',
+    shapeTip: 'Même corde, 3 cases plus loin ; ou corde suivante, 2 cases en arrière',
     useTip: 'Signature des accords mineurs, du blues et de la pentatonique mineure.',
   },
   {
     id: 'M3',
-    label: '3ce majeure',
+    label: 'Tierce majeure',
     semitones: 4,
     level: 'base',
-    shapeTip: '-1 case, +1 corde (ex. E3 → A2)',
+    shapeTip: 'Corde suivante, 1 case en arrière',
     useTip: 'Signature lumineuse des accords majeurs et triades.',
   },
   {
     id: 'P4',
-    label: '4te juste',
+    label: 'Quarte',
     semitones: 5,
     level: 'base',
-    shapeTip: 'Même case, +1 corde (ex. E3 → A3)',
+    shapeTip: 'Corde suivante, même case',
     useTip: 'Passage d’accord I → IV omniprésent (blues, rock, pop, soul).',
   },
   {
     id: 'P5',
-    label: '5te juste',
+    label: 'Quinte',
     semitones: 7,
     level: 'base',
-    shapeTip: '+2 cases, +1 corde (ex. E3 → A5)',
+    shapeTip: 'Corde suivante, 2 cases plus loin',
     useTip: 'Pilier n°1 de la basse (fondamentale–quinte), fonctionne sur majeur et mineur.',
   },
   {
     id: 'M6',
-    label: '6te majeure',
+    label: 'Sixte majeure',
     semitones: 9,
     level: 'full',
-    shapeTip: '-1 case, +2 cordes',
+    shapeTip: '2 cordes plus loin, 1 case en arrière',
     useTip: 'Couleur funk/dorien et lignes Motown ou blues majeures.',
   },
   {
     id: 'm7',
-    label: '7e mineure',
+    label: 'Septième mineure',
     semitones: 10,
     level: 'full',
-    shapeTip: 'Même case, +2 cordes (ex. E3 → D3)',
-    useTip: 'Boîte fondamentale–7e mineure–octave dans le funk, le blues et le reggae.',
+    shapeTip: '2 cordes plus loin, même case',
+    useTip: 'Couleur de l’accord de septième : blues, funk.',
   },
   {
     id: 'P8',
-    label: 'Octave juste',
+    label: 'Octave',
     semitones: 12,
     level: 'base',
-    shapeTip: '+2 cases, +2 cordes (ex. E3 → D5)',
+    shapeTip: '2 cordes plus loin, 2 cases plus loin',
     useTip: 'Boîte disco, slap/pop et doublement d’énergie sur la même note.',
   },
 ];
@@ -238,7 +238,10 @@ function BassClefStaffSvg({ note, showGuide }: { note: ClefNote; showGuide: bool
   );
 }
 
-export function EarAndSightLab() {
+/** Dans une séance, les intervalles arrivent peu à peu, au rythme du cours. */
+const INTERVALS_FROM: Record<string, number> = { M2: 4, P5: 4, P8: 4, m3: 5, P4: 6, M3: 6, m7: 8 };
+
+export function EarAndSightLab({ week }: { week?: number } = {}) {
   const [mode, setMode] = useState<'ear' | 'clef'>('ear');
   const [intervalLevel, setIntervalLevel] = useState<'base' | 'full'>('base');
   const [playStyle, setPlayStyle] = useState<'melodic' | 'harmonic'>('melodic');
@@ -248,10 +251,12 @@ export function EarAndSightLab() {
 
   const activeIntervals = useMemo(
     () =>
-      intervalLevel === 'base'
+      week && week < 12
+        ? INTERVAL_OPTIONS.filter((i) => (INTERVALS_FROM[i.id] ?? 99) <= week)
+        : intervalLevel === 'base' && !week
         ? INTERVAL_OPTIONS.filter((i) => i.level === 'base')
         : INTERVAL_OPTIONS,
-    [intervalLevel]
+    [intervalLevel, week]
   );
 
   const activeClefNotes = useMemo(
@@ -343,19 +348,6 @@ export function EarAndSightLab() {
   return (
     <section className="rounded-xl border border-[#3a2f59] bg-[#120e1c] p-4 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-[#c9a7eb]">
-            <Ear className="h-3.5 w-3.5" />
-            Atelier interactif · Oreille &amp; Clé de fa (sans tablature)
-          </div>
-          <h3 className="mt-0.5 font-['Outfit'] text-base font-bold text-white">
-            Entraînement actif d’oreille et lecture directe en clé de fa
-          </h3>
-          <p className="mt-0.5 text-xs text-[#a39bb8]">
-            Justifié par la pédagogie musicale (StudyBass / Hal Leonard) : reconnaître les intervalles à l’oreille et lire la clé de fa libère progressivement de la dépendance à la tablature.
-          </p>
-        </div>
-
         <div className="inline-flex rounded-lg border border-[#2b253d] bg-[#0d0b12] p-0.5 text-[11px]">
           <button
             type="button"
@@ -418,8 +410,8 @@ export function EarAndSightLab() {
                 onChange={(e) => setPlayStyle(e.target.value as 'melodic' | 'harmonic')}
                 className="rounded border border-[#2b253d] bg-[#161320] px-2 py-1 text-white"
               >
-                <option value="melodic">Successif (mélodique)</option>
-                <option value="harmonic">Simultané (harmonique)</option>
+                <option value="melodic">Une note après l’autre</option>
+                <option value="harmonic">Les deux notes ensemble</option>
               </select>
               <button
                 type="button"
@@ -489,7 +481,7 @@ export function EarAndSightLab() {
                 className="rounded border border-[#2b253d] bg-[#161320] px-2 py-1 text-white"
               >
                 <option value="open">Cordes à vide (Mi, La, Ré, Sol)</option>
-                <option value="first_pos">1re position complète (cases 0–3)</option>
+                <option value="first_pos">Cases 0 à 3</option>
               </select>
               <label className="inline-flex cursor-pointer items-center gap-1.5 text-[#c6bed8]">
                 <input
@@ -498,7 +490,7 @@ export function EarAndSightLab() {
                   onChange={(e) => setShowClefGuide(e.target.checked)}
                   className="accent-[#663399]"
                 />
-                Repère ligne Fa (4e)
+                Montrer la ligne du Fa
               </label>
             </div>
             <button

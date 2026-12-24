@@ -1,37 +1,42 @@
 import * as alphaTab from '@coderline/alphatab';
 import {
-  FileDown,
-  FolderPlus,
+  ArrowLeft,
+  CalendarDays,
+  House,
   Loader2,
-  Mic,
-  Moon,
   Music2,
   Pause,
   Play,
   Repeat,
-  RotateCcw,
   SkipBack,
   SlidersHorizontal,
-  Square,
-  Sun,
-  Timer,
-  Upload,
-  Volume2,
-  VolumeX,
+  Dumbbell,
   Youtube,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BassTunerStrip, LiveNoteMatchStatus } from './components/BassTunerStrip';
-import { GalluAvatar, galluMascot, GalluTip, GalluTourModal } from './components/GalluGuide';
-import { HomeView } from './components/HomeView';
-import { BatchImportReport, LibraryBrowserView } from './components/LibraryBrowserView';
+import { galluMascot } from './components/GalluGuide';
+import { ImportDialog, type ImportReport } from './components/ImportDialog';
+import { MetronomeSettings, PlayerSettings, SettingsRange, SettingsSection, SettingsSelect, SettingsSwitch, SpeedTrainerSettings } from './components/PlayerSettings';
+import { ProgrammeScreen } from './screens/ProgrammeScreen';
+import { FreePlayer } from './components/FreePlayer';
+import { usePracticeClock } from './features/pedagogy/usePracticeClock';
+import { RatingBar } from './components/RatingBar';
+import { FREE_SESSION, loadLastSteps, pathStatus, practicePaths, stepsOf } from './features/pedagogy/practicePaths';
+import { wholeRhythmTex } from './lib/songCoach';
+import { PathScreen } from './screens/PathScreen';
+import { SessionScreen } from './screens/SessionScreen';
+import { SongsScreen } from './screens/SongsScreen';
+import { TodayScreen } from './screens/TodayScreen';
+import { ToolsScreen, type ToolId } from './screens/ToolsScreen';
+import { buildExerciseContext, findSession, slowerBpm, startingBpm } from './features/pedagogy/sessionSteps';
+import { useCourse } from './features/pedagogy/useCourse';
+import { LibraryBrowserView } from './components/LibraryBrowserView';
 import {
   ActiveBeatSnapshot,
-  PracticeKaraokeHud,
+  Fretboard,
   SpeedTrainerConfig,
-} from './components/PracticeKaraokeHud';
-import { SaveToLibraryModal } from './components/SaveToLibraryModal';
-import { SongsterrHarModal } from './components/SongsterrHarModal';
+} from './components/Fretboard';
 import { TrackMixerPanel } from './components/TrackMixerPanel';
 import { LiveLyricsBar } from './components/LiveLyricsBar';
 import {
@@ -47,24 +52,22 @@ import {
 } from './components/YouTubeSyncPanel';
 import {
   ActiveCourseExerciseContext,
-  COURSE_HAR_SONGS,
+  type PathStep,
+  type PracticePath,
 } from './features/pedagogy/courseModel';
 import {
-  addMeasuredPracticeTime,
   CourseProgressState,
   loadCourseProgress,
   saveCourseProgress,
+  setExerciseOutcome,
+  type DueReviewItem,
+  type ExerciseOutcome,
 } from './features/pedagogy/courseProgressStore';
-import { ParcoursView } from './features/pedagogy/ParcoursView';
 import {
   buildOpenStringAlphaTexFromScore,
-  GLOBAL_OPEN_STRING_DRILLS,
-  OPEN_STRING_OPTIONS,
-  OpenStringNum,
 } from './features/pedagogy/alphaTexPedagogy';
 import {
   extractRhythmBarsFromScore,
-  RhythmComposerLab,
 } from './features/pedagogy/RhythmComposerLab';
 import {
   installAudioMasteringHook,
@@ -81,7 +84,7 @@ import {
   scheduleCountIn,
 } from './lib/customMetronome';
 import {
-  buildPreviewMidiFile,
+  buildDrumPreviewMidiFile,
   findMasterBarForTick,
   isLoopWrapDetected,
   resolveMetronomeSlot,
@@ -93,11 +96,6 @@ import {
   InstrumentPracticeMode,
   TrackAdaptationConfig,
 } from './lib/instrumentAdapter';
-import {
-  buildLearnerPlayabilityProfile,
-  computeSongPlayability,
-  getPlayabilityTone,
-} from './lib/songPlayability';
 import {
   base64ToUint8,
   deleteLibraryFolder,
@@ -115,6 +113,7 @@ import {
   SongSourceType,
   uint8ToBase64,
 } from './lib/libraryStore';
+import { playBassReferenceMidi } from './lib/bassTonePlayer';
 import { exportScoreToPdf } from './lib/pdfExporter';
 import { formatTuningLabel, parseSongsterrHar } from './lib/songsterrHarParser';
 import {
@@ -128,30 +127,17 @@ import {
   shiftLyricCuesByTicks,
   TimedLyricCue,
 } from './lib/lyricsSync';
+import { loadSyllableDictionary } from './lib/syllableJoiner';
 import {
-  parseBarRange,
-  sliceSongsterrJsonToBars,
   SongsterrExportFile,
   songsterrJsonToMusicXml,
   SongVideoSyncPoint,
   SongYoutubeVideo,
 } from './lib/songsterrJson';
 
-interface PendingSaveDraft {
-  title: string;
-  artist: string;
-  tempoBpm: number;
-  tuningLabel: string;
-  measureCount: number;
-  trackCount: number;
-  hasBassTrack: boolean;
-  source: SongSourceType;
-  fileFormat: SongContentFormat;
-  fileName: string;
-  songsterrSongId?: number;
-  payload: string;
-  songsterrJsonPayload?: string;
-}
+/** Songsterr captures: HAR, unified export or raw track JSON (all handled by parseSongsterrHar) */
+const SONGSTERR_FILE_RE = /\.(har|txt|json)$/i;
+
 
 const EMPTY_SNAPSHOT: ActiveBeatSnapshot = {
   beat: null,
@@ -222,7 +208,6 @@ export default function App() {
   const focusTrackIndexRef = useRef<number>(0);
   const visibleIndexesRef = useRef<number[]>([]);
   const librarySongsRef = useRef<LibrarySong[]>([]);
-  const lastSavedSongIdRef = useRef<string | null>(null);
 
   const pendingScoreRenderRef = useRef<{
     score: alphaTab.model.Score;
@@ -231,18 +216,31 @@ export default function App() {
   const needsVisibleRerenderRef = useRef<boolean>(false);
 
   const [activeView, setActiveView] = useState<
-    'home' | 'parcours' | 'library' | 'practice'
+    'home' | 'parcours' | 'programme' | 'library' | 'tools' | 'practice'
   >('home');
-  const [tourOpen, setTourOpen] = useState(false);
-  const [openingHarSongId, setOpeningHarSongId] = useState<number | null>(null);
+  const [sessionId, setSessionId] = useState('');
+  const [tool, setTool] = useState<ToolId | null>(null);
+  const [review, setReview] = useState<DueReviewItem | null>(null);
+  /** Parcours libre ouvert, et exercice en cours dans ce parcours. */
+  const [path, setPath] = useState<{ id: PracticePath['id']; stepId?: string; from?: { id: PracticePath['id']; stepId: string } } | null>(null);
+  const [free, setFree] = useState<{ step: PathStep; index: number; slowed: boolean } | null>(null);
+  const [songBack, setSongBack] = useState<'parcours' | 'library' | 'tools'>('library');
+  const [importOpen, setImportOpen] = useState(false);
+  /** Chaque ouverture prend un numéro : un chargement plus ancien qui se termine tard ne remplace plus l'écran en cours. */
+  const loadTokenRef = useRef(0);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  /** Écran d'où la séance a été ouverte : « Quitter » y ramène. */
+  const [sessionFrom, setSessionFrom] = useState<'home' | 'programme'>('home');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [advancedLibrary, setAdvancedLibrary] = useState(false);
+  const course = useCourse();
   const [folders, setFolders] = useState<LibraryFolder[]>([]);
   const [librarySongs, setLibrarySongs] = useState<LibrarySong[]>([]);
   const [activeLibrarySongId, setActiveLibrarySongId] = useState<string | null>(null);
-  const [pendingDraft, setPendingDraft] = useState<PendingSaveDraft | null>(null);
 
   const [scoreTitle, setScoreTitle] = useState<string>('Aucune partition chargée');
   const [scoreSubtitle, setScoreSubtitle] = useState<string>(
-    'Cliquez sur Importer ou lancez un exercice'
+    'Aucune chanson ouverte'
   );
   const [tracks, setTracks] = useState<alphaTab.model.Track[]>([]);
   const [configs, setConfigs] = useState<Record<number, TrackAdaptationConfig>>({});
@@ -253,11 +251,7 @@ export default function App() {
   const [showMixer, setShowMixer] = useState(false);
   const [showTuner, setShowTuner] = useState(false);
   const [showYoutube, setShowYoutube] = useState(false);
-  const [showPlayabilityDetail, setShowPlayabilityDetail] = useState(false);
   const [measureSpacingMode, setMeasureSpacingMode] = useState<'wide' | 'normal' | 'auto'>('normal');
-  const [openStringPanelOpen, setOpenStringPanelOpen] = useState(false);
-  const [rhythmComposerOpen, setRhythmComposerOpen] = useState(false);
-  const [globalOpenStringNum, setGlobalOpenStringNum] = useState<OpenStringNum>(4);
   const [activeOpenStringLabel, setActiveOpenStringLabel] = useState<string | null>(null);
   const savedSongBeforeOpenRef = useRef<LibrarySong | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
@@ -273,7 +267,6 @@ export default function App() {
 
   const [playerReady, setPlayerReady] = useState(false);
   const [soundFontReady, setSoundFontReady] = useState(false);
-  const [soundFontProgress, setSoundFontProgress] = useState<number | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [baseTempoBpm, setBaseTempoBpm] = useState(92);
   const [targetBpm, setTargetBpm] = useState(92);
@@ -301,6 +294,7 @@ export default function App() {
   const [tabSeekSeq, setTabSeekSeq] = useState<number>(0);
   const tabSongMsRef = useRef<number>(0);
   const suppressYtSeekUntilRef = useRef<number>(0);
+  const loopSeekAtRef = useRef<number>(0);
   const lastYtSpeedAdjustAtRef = useRef<number>(0);
   const lastYtCursorSnapAtRef = useRef<number>(0);
   const ytInitialSnapDoneRef = useRef<boolean>(false);
@@ -391,9 +385,6 @@ export default function App() {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
-  const [harModalOpen, setHarModalOpen] = useState(false);
-  const [saveModalOpen, setSaveModalOpen] = useState(false);
-  const [batchReport, setBatchReport] = useState<BatchImportReport | null>(null);
 
   const [courseProgress, setCourseProgress] = useState<CourseProgressState>(() =>
     loadCourseProgress()
@@ -401,51 +392,10 @@ export default function App() {
   const [activeExercise, setActiveExercise] = useState<ActiveCourseExerciseContext | null>(
     null
   );
-  const [resumeTriggerNonce, setResumeTriggerNonce] = useState(0);
-
-  // Lifted live stopwatch so time stays visible & running inside the integrated Exercise player
-  const [timerRunning, setTimerRunning] = useState(false);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const timerStartMsRef = useRef<number | null>(null);
-  const timerSessionIdRef = useRef<string>('S01-A1');
 
   useEffect(() => {
     saveCourseProgress(courseProgress);
   }, [courseProgress]);
-
-  useEffect(() => {
-    if (!timerRunning) return;
-    const id = window.setInterval(() => {
-      if (timerStartMsRef.current !== null) {
-        setElapsedSeconds(Math.floor((Date.now() - timerStartMsRef.current) / 1000));
-      }
-    }, 500);
-    return () => window.clearInterval(id);
-  }, [timerRunning]);
-
-  const handleToggleTimer = useCallback((sessionId: string) => {
-    if (timerStartMsRef.current !== null) {
-      const secs = Math.floor((Date.now() - timerStartMsRef.current) / 1000);
-      const targetSid = timerSessionIdRef.current;
-      timerStartMsRef.current = null;
-      setTimerRunning(false);
-      setElapsedSeconds(0);
-      if (secs >= 1) {
-        setCourseProgress((prev) => addMeasuredPracticeTime(prev, targetSid, secs));
-      }
-    } else {
-      timerSessionIdRef.current = sessionId;
-      timerStartMsRef.current = Date.now();
-      setElapsedSeconds(0);
-      setTimerRunning(true);
-    }
-  }, []);
-
-  const handleResetTimer = useCallback(() => {
-    timerStartMsRef.current = null;
-    setTimerRunning(false);
-    setElapsedSeconds(0);
-  }, []);
 
   const handleCourseProgressChange = useCallback(
     (updater: (prev: CourseProgressState) => CourseProgressState) => {
@@ -600,7 +550,7 @@ export default function App() {
   );
 
   const loadAdaptedScore = useCallback(
-    (rawScore: alphaTab.model.Score, sourceHint?: string): alphaTab.model.Score | null => {
+    (rawScore: alphaTab.model.Score, sourceHint?: string, staffMode: ScoreStaffMode = scoreStaffModeRef.current): alphaTab.model.Score | null => {
       const api = apiRef.current;
       if (!api) return null;
 
@@ -614,7 +564,7 @@ export default function App() {
         }
       }
       applyAdaptationsToScore(rawScore, initialConfigs, api.settings);
-      applyScoreStaffMode(rawScore, api.settings, scoreStaffModeRef.current, showTabRhythmRef.current);
+      applyScoreStaffMode(rawScore, api.settings, staffMode, showTabRhythmRef.current);
 
       const { visible, focus, resolvedMode } = selection;
 
@@ -754,73 +704,29 @@ export default function App() {
     async (ctx: ActiveCourseExerciseContext, initialBpm?: number) => {
       const api = apiRef.current;
       if (!api) return;
+      loadTokenRef.current++;
+      pendingPassageRef.current = null;
+      // Sinon les paroles du dernier morceau ouvert s'affichent sous l'exercice.
+      activeSongJsonRef.current = null;
       try {
-        let parsedScore: alphaTab.model.Score | null = null;
-        let isMultiTrack = false;
-
-        // Upgrade lesson excerpts to a LONGER real multi-track band slice (8–16 bars)
-        // sourced directly from the user's own imported library (or any available HAR pack).
-        const range = parseBarRange(ctx.barRange);
-        if (
-          ctx.sourceSongId &&
-          range &&
-          ctx.stageRole !== 'play_along' &&
-          ctx.stageRole !== 'base'
-        ) {
-          const resolvedSourceSongId =
-            ctx.sourceSongId === 14 ? 531236 : ctx.sourceSongId;
-          try {
-            let sourceSongJson: ReturnType<typeof JSON.parse> | null = null;
-            const libMatch = librarySongsRef.current.find(
-              (s) => !s.deletedAt && s.songsterrSongId === resolvedSourceSongId && s.songsterrJsonPayload
-            );
-            if (libMatch?.songsterrJsonPayload) {
-              sourceSongJson = JSON.parse(libMatch.songsterrJsonPayload);
-            }
-
-            if (sourceSongJson) {
-              // Expand short 2-4 bar excerpts into a full musical phrase (min 8 bars, up to 16 bars)
-              const reqLen = Math.max(1, range.endBar - range.startBar + 1);
-              const targetLen = Math.min(16, Math.max(8, reqLen));
-              const expandedEndBar = range.startBar + targetLen - 1;
-              const sliced = sliceSongsterrJsonToBars(
-                sourceSongJson,
-                range.startBar,
-                expandedEndBar,
-                8
-              );
-              if (sliced) {
-                const xml = songsterrJsonToMusicXml(sliced);
-                const xmlBytes = new TextEncoder().encode(xml);
-                parsedScore = alphaTab.importer.ScoreLoader.loadScoreFromBytes(
-                  xmlBytes,
-                  api.settings
-                );
-                isMultiTrack = (parsedScore?.tracks.length ?? 0) > 1;
-              }
-            }
-          } catch {
-            // Fall back seamlessly to standalone alphaTex exercise below
-            parsedScore = null;
-          } finally {
-            setLoadingSongLabel(null);
-          }
-        }
-
-        if (!parsedScore) {
-          const importer = new alphaTab.importer.AlphaTexImporter();
-          importer.initFromString(ctx.alphaTex, api.settings);
-          parsedScore = importer.readScore();
-        }
+        const importer = new alphaTab.importer.AlphaTexImporter();
+        // Le tempo écrit ne suivrait pas la vitesse choisie : on le masque
+        api.settings.notation.elements.set(alphaTab.NotationElement.EffectTempo, false);
+        importer.initFromString(ctx.alphaTex, api.settings);
+        const parsedScore = importer.readScore();
 
         practiceModeRef.current = 'bass';
-        const adapted = loadAdaptedScore(parsedScore, `${ctx.sessionId} — ${ctx.exerciseName}`);
+        // Sans batterie, c'est le métronome qui donne les temps : plusieurs consignes demandent de « suivre le clic ».
+        const hasDrums = parsedScore.tracks.some((t) => t.staves.some((x) => x.isPercussion));
+        setMetronomeOn(!hasDrums);
+        metronomeOnRef.current = !hasDrums;
+        // Lire la portée commence en semaine 3 : elle s'affiche alors sans réglage à faire.
+        const readsStaff = ctx.weekNum >= 3 && ctx.exerciseKey?.endsWith('-lecture');
+        const adapted = loadAdaptedScore(parsedScore, `${ctx.sessionId} — ${ctx.exerciseName}`, readsStaff ? 'both' : undefined);
         if (!adapted) return;
 
-        // Avoid keeping an unrelated full-song YouTube video running over a lesson exercise
-        if (ctx.stageRole !== 'play_along') {
-          setShowYoutube(false);
-        }
+        // La vidéo d'une chanson ne doit pas continuer sous un exercice.
+        setShowYoutube(false);
 
         // Critical anti-silent-exercise fix: always restore synth volume & clear YouTube mute!
         setSynthMutedForYoutube(false);
@@ -836,63 +742,14 @@ export default function App() {
         setIsLooping(true);
         api.isLooping = true;
 
-        // Auto-apply a progressive band mix matched to the lesson stage (or ensure single-track is unmuted!)
+        // Toutes les pistes d'un exercice s'entendent : basse, et parfois accords et batterie.
         const nextConfigs: Record<number, TrackAdaptationConfig> = { ...configsRef.current };
-        if (isMultiTrack) {
-          const stageMode =
-            ctx.stageRole === 'base'
-              ? 'bass_only'
-              : ctx.stageRole === 'build'
-              ? 'bass_drums'
-              : ctx.stageRole === 'section'
-              ? 'bass_harmony'
-              : 'full_band';
-          let hasDrums = false;
-          for (const tr of adapted.tracks) {
-            const c = nextConfigs[tr.index];
-            if (!c) continue;
-            if (c.role === 'drums') hasDrums = true;
-            const keepOn =
-              stageMode === 'bass_only'
-                ? c.role === 'bass'
-                : stageMode === 'bass_drums'
-                ? c.role === 'bass' || c.role === 'drums'
-                : stageMode === 'bass_harmony'
-                ? c.role === 'bass' ||
-                  c.role === 'drums' ||
-                  c.role === 'guitar' ||
-                  c.role === 'piano_lh' ||
-                  c.role === 'piano_rh'
-                : true;
-            const shouldMute = !keepOn;
-            nextConfigs[tr.index] = { ...c, muted: shouldMute, solo: false, volume: Math.max(0.7, c.volume || 1) };
-          }
-          configsRef.current = nextConfigs;
-          setConfigs(nextConfigs);
-
-          const mixLabel =
-            stageMode === 'bass_only'
-              ? 'Basse seule'
-              : stageMode === 'bass_drums'
-              ? hasDrums
-                ? 'Basse + Batterie'
-                : 'Basse seule'
-              : stageMode === 'bass_harmony'
-              ? 'Basse + Batterie + Harmonie'
-              : `Tout le groupe (${adapted.tracks.length} pistes)`;
-          setNotice(
-            `Extrait long multi-pistes (${mixLabel}) · Boucle active · Ajoutez ou coupez chaque instrument ci-dessus.`
-          );
-        } else {
-          for (const tr of adapted.tracks) {
-            const c = nextConfigs[tr.index];
-            if (!c) continue;
-            nextConfigs[tr.index] = { ...c, muted: false, solo: false, volume: 1 };
-          }
-          configsRef.current = nextConfigs;
-          setConfigs(nextConfigs);
-          setNotice('Exercice autonome actif (sans musique requise) · Boucle active · Paliers BPM prêts.');
+        for (const tr of adapted.tracks) {
+          const c = nextConfigs[tr.index];
+          if (c) nextConfigs[tr.index] = { ...c, muted: false, solo: false, volume: 1 };
         }
+        configsRef.current = nextConfigs;
+        setConfigs(nextConfigs);
 
         const chosenBpm = initialBpm ?? ctx.activeBpm;
         if (typeof chosenBpm === 'number' && Number.isFinite(chosenBpm)) {
@@ -926,10 +783,7 @@ export default function App() {
         api.countInVolume = 0;
 
         setActiveLibrarySongId(null);
-        setPendingDraft(null);
         setActiveExercise(ctx);
-        // Stay right inside Parcours! Integrated 2-column exercise player opens in place.
-        setActiveView('parcours');
         setError('');
         // Queue a guaranteed visible render once the flex/grid container widens > 0px
         needsVisibleRerenderRef.current = true;
@@ -970,6 +824,8 @@ export default function App() {
         songsterrSongId?: number;
         fileFormat?: SongContentFormat;
         songsterrJson?: SongsterrExportFile | null;
+        /** Faux si l'utilisateur a ouvert autre chose pendant le chargement. */
+        stillWanted?: () => boolean;
       }
     ) => {
       const api = apiRef.current;
@@ -978,83 +834,26 @@ export default function App() {
       setNotice('');
 
       try {
-        const lower = fileName.toLowerCase();
-        const explicitFmt = options?.fileFormat;
+        api.settings.notation.elements.set(alphaTab.NotationElement.EffectTempo, true);
+        const parsedSongJson: SongsterrExportFile | null = options?.songsterrJson ?? null;
         let parsedScore: alphaTab.model.Score;
-        let fileFormat: SongContentFormat = explicitFmt ?? 'binary-base64';
-        let payload = '';
-        let songsterrJsonPayload: string | undefined;
-        let parsedSongJson: SongsterrExportFile | null = options?.songsterrJson ?? null;
-        let detectedSongsterrId = options?.songsterrSongId;
-
-        if (explicitFmt === 'musicxml') {
-          parsedScore = alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, api.settings);
-          fileFormat = 'musicxml';
-          payload = new TextDecoder().decode(bytes);
-        } else if (explicitFmt === 'alphatex') {
-          const tex = new TextDecoder().decode(bytes);
+        if (options?.fileFormat === 'alphatex') {
           const importer = new alphaTab.importer.AlphaTexImporter();
-          importer.initFromString(tex, api.settings);
+          importer.initFromString(new TextDecoder().decode(bytes), api.settings);
           parsedScore = importer.readScore();
-          fileFormat = 'alphatex';
-          payload = tex;
-        } else if (explicitFmt === 'binary-base64') {
-          parsedScore = alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, api.settings);
-          fileFormat = 'binary-base64';
-          payload = uint8ToBase64(bytes);
-        } else if (lower.endsWith('.har') || lower.endsWith('.txt')) {
-          const rawText = new TextDecoder().decode(bytes);
-          const candidates = parseSongsterrHar(rawText, fileName);
-          const first = candidates[0];
-          const xmlBytes = new TextEncoder().encode(first.musicXml);
-          parsedScore = alphaTab.importer.ScoreLoader.loadScoreFromBytes(xmlBytes, api.settings);
-          fileFormat = 'musicxml';
-          payload = first.musicXml;
-          songsterrJsonPayload = JSON.stringify(first.songJson, null, 2);
-          parsedSongJson = first.songJson;
-          detectedSongsterrId = first.songId;
-        } else if (lower.endsWith('.json')) {
-          const rawText = new TextDecoder().decode(bytes);
-          const raw = JSON.parse(rawText);
-          if (raw?.log?.entries) {
-            const candidates = parseSongsterrHar(rawText, fileName);
-            const first = candidates[0];
-            const xmlBytes = new TextEncoder().encode(first.musicXml);
-            parsedScore = alphaTab.importer.ScoreLoader.loadScoreFromBytes(xmlBytes, api.settings);
-            fileFormat = 'musicxml';
-            payload = first.musicXml;
-            songsterrJsonPayload = JSON.stringify(first.songJson, null, 2);
-            parsedSongJson = first.songJson;
-            detectedSongsterrId = first.songId;
-          } else {
-            const xml = songsterrJsonToMusicXml(raw);
-            const xmlBytes = new TextEncoder().encode(xml);
-            parsedScore = alphaTab.importer.ScoreLoader.loadScoreFromBytes(xmlBytes, api.settings);
-            fileFormat = 'musicxml';
-            payload = xml;
-            songsterrJsonPayload = rawText;
-            parsedSongJson = raw as SongsterrExportFile;
-            if (typeof raw?.songId === 'number') {
-              detectedSongsterrId = raw.songId;
-            }
-          }
-        } else if (lower.endsWith('.atx')) {
-          const tex = new TextDecoder().decode(bytes);
-          const importer = new alphaTab.importer.AlphaTexImporter();
-          importer.initFromString(tex, api.settings);
-          parsedScore = importer.readScore();
-          fileFormat = 'alphatex';
-          payload = tex;
-        } else if (lower.endsWith('.musicxml') || lower.endsWith('.xml')) {
-          parsedScore = alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, api.settings);
-          fileFormat = 'musicxml';
-          payload = new TextDecoder().decode(bytes);
         } else {
           parsedScore = alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, api.settings);
-          fileFormat = 'binary-base64';
-          payload = uint8ToBase64(bytes);
         }
 
+        if (parsedScore.tracks.length === 0 || parsedScore.masterBars.length === 0) {
+          throw new Error(`« ${fileName} » ne contient aucune piste ou mesure lisible.`);
+        }
+
+        if (parsedSongJson && hasAvailableLyrics(null, parsedSongJson)) {
+          await loadSyllableDictionary();
+        }
+
+        if (options?.stillWanted && !options.stillWanted()) return;
         activeSongJsonRef.current = parsedSongJson;
         if (parsedSongJson?.song?.videos?.length) {
           const jsonVids = parsedSongJson.song.videos.filter(
@@ -1071,56 +870,37 @@ export default function App() {
         if (!adapted) return;
         setActiveExercise(null);
 
-        if (options?.librarySongId) {
-          setActiveLibrarySongId(options.librarySongId);
-          setPendingDraft(null);
-          return;
-        }
-
-        const resolvedTitle =
-          adapted.title?.trim() || sourceHint || fileName.replace(/\.[^.]+$/, '');
-        const resolvedArtist = adapted.artist?.trim() || 'Artiste inconnu';
-
-        const duplicate = findDuplicateSong(librarySongsRef.current, {
-          title: resolvedTitle,
-          artist: resolvedArtist,
-          songsterrSongId: detectedSongsterrId,
-          payload,
-        });
-
-        if (duplicate) {
-          setActiveLibrarySongId(duplicate.id);
-          setPendingDraft(null);
-          setNotice(
-            `« ${duplicate.title} — ${duplicate.artist} » est déjà enregistré dans votre bibliothèque. Aucun doublon créé.`
-          );
-          return;
-        }
-
-        setActiveLibrarySongId(null);
-        const cfgs = configsRef.current;
-        const bassTrack = adapted.tracks.find((t) => cfgs[t.index]?.role === 'bass');
-        setPendingDraft({
-          title: resolvedTitle,
-          artist: resolvedArtist,
-          tempoBpm: adapted.tempo || 120,
-          tuningLabel: formatTuningLabel(bassTrack?.staves[0]?.tuning),
-          measureCount: adapted.masterBars.length,
-          trackCount: adapted.tracks.length,
-          hasBassTrack: Boolean(bassTrack),
-          source: options?.source ?? 'local',
-          fileFormat,
-          fileName,
-          songsterrSongId: detectedSongsterrId,
-          payload,
-          songsterrJsonPayload,
-        });
+        setActiveLibrarySongId(options?.librarySongId ?? null);
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : String(cause));
       }
     },
     [applyYoutubeContext, loadAdaptedScore]
   );
+
+  /** Passage à boucler. Appliqué tout de suite, puis de nouveau quand le son est prêt (il remet tout à zéro). */
+  const pendingPassageRef = useRef<{ startBar: number; endBar: number } | null>(null);
+  const applyPassage = useCallback(() => {
+    const api = apiRef.current;
+    const score = scoreRef.current;
+    const passage = pendingPassageRef.current;
+    if (!api || !score || !passage || score.masterBars.length === 0) return;
+    const last = score.masterBars.length - 1;
+    const first = score.masterBars[Math.max(0, Math.min(last, passage.startBar - 1))];
+    const end = score.masterBars[Math.max(0, Math.min(last, passage.endBar - 1))];
+    const range = new alphaTab.synth.PlaybackRange();
+    range.startTick = scoreTickToMidiTick(api.tickCache, score, first.start);
+    range.endTick = Math.max(range.startTick + 240, scoreTickToMidiTick(api.tickCache, score, end.start) + end.calculateDuration());
+    api.playbackRange = range;
+    api.isLooping = true;
+    api.tickPosition = range.startTick;
+    lastLiveTickRef.current = range.startTick;
+    setCurrentTick(range.startTick);
+    setHasRange(true);
+    setIsLooping(true);
+    // La vidéo suit la partition : on lui redonne la position une fois celle-ci mise à jour
+    window.setTimeout(() => setTabSeekSeq((n) => n + 1), 250);
+  }, []);
 
   const playLibrarySong = useCallback(
     async (
@@ -1129,6 +909,7 @@ export default function App() {
     ) => {
       const api = apiRef.current;
       if (!api) return;
+      const token = ++loadTokenRef.current;
       setError('');
       setNotice('');
       setActiveOpenStringLabel(null);
@@ -1139,13 +920,19 @@ export default function App() {
         // Ignore if nothing playing
       }
       setIsPlaying(false);
+      // Rien ne doit rester de l'exercice ou de la boucle précédente
+      pendingMidiRestoreRef.current = null;
+      pendingPassageRef.current = null;
+      api.playbackRange = null;
+      api.isLooping = false;
+      setHasRange(false);
+      setIsLooping(false);
       // Immediately reflect selected song & switch view so the previous song never flashes!
       setActiveLibrarySongId(song.id);
       setScoreTitle(song.title);
       setScoreSubtitle(`${song.artist} · Chargement de la partition…`);
       setLoadingSongLabel(`${song.title} — ${song.artist}`);
       setActiveExercise(null);
-      setPendingDraft(null);
 
       // Load YouTube videos immediately from song metadata or Songsterr JSON payload
       const videos = extractYoutubeVideosFromSong(song);
@@ -1188,62 +975,15 @@ export default function App() {
           songsterrSongId: song.songsterrSongId,
           fileFormat: song.fileFormat,
           songsterrJson: parsedSongJsonForLyrics,
+          stillWanted: () => loadTokenRef.current === token,
         });
+        if (loadTokenRef.current !== token) return;
 
         const loadedScore = scoreRef.current;
         if (loadedScore) {
           if (targetRange && targetRange.startBar >= 1 && loadedScore.masterBars.length > 0) {
-            const sIdx = Math.max(0, Math.min(loadedScore.masterBars.length - 1, targetRange.startBar - 1));
-            const eIdx = Math.max(sIdx, Math.min(loadedScore.masterBars.length - 1, targetRange.endBar - 1));
-            const startMb = loadedScore.masterBars[sIdx];
-            const endMb = loadedScore.masterBars[eIdx];
-            if (startMb && endMb && apiRef.current) {
-              const startMidi = scoreTickToMidiTick(
-                apiRef.current.tickCache,
-                loadedScore,
-                startMb.start
-              );
-              const endMidi = Math.max(
-                startMidi + Math.max(240, endMb.calculateDuration()),
-                scoreTickToMidiTick(
-                  apiRef.current.tickCache,
-                  loadedScore,
-                  endMb.start + endMb.calculateDuration()
-                )
-              );
-              const range = new alphaTab.synth.PlaybackRange();
-              range.startTick = startMidi;
-              range.endTick = endMidi;
-              apiRef.current.playbackRange = range;
-              apiRef.current.isLooping = true;
-              apiRef.current.tickPosition = startMidi;
-              lastLiveTickRef.current = startMidi;
-              setCurrentTick(startMidi);
-              setHasRange(true);
-              setIsLooping(true);
-              setNotice(
-                `Extrait sélectionné : ${targetRange.label ?? `m.${sIdx + 1}–${eIdx + 1}`} (${eIdx - sIdx + 1} mesures en boucle).`
-              );
-            }
-          } else {
-            // Surface bass entry cue when a song starts with intro rest bars
-            const bassEntry = loadedScore.tracks.find((tr) => configsRef.current[tr.index]?.role === 'bass') ?? loadedScore.tracks[0];
-            const bars = bassEntry?.staves?.[0]?.bars ?? [];
-            let firstPlayableBar = 0;
-            for (let bi = 0; bi < bars.length; bi++) {
-              const hasNote = (bars[bi]?.voices ?? []).some((v) =>
-                (v?.beats ?? []).some((b) => !b.isRest && (b.notes?.length ?? 0) > 0)
-              );
-              if (hasNote) {
-                firstPlayableBar = bi + 1;
-                break;
-              }
-            }
-            if (firstPlayableBar > 1) {
-              setNotice(
-                `Entrée de la basse à la mesure ${firstPlayableBar} (${firstPlayableBar - 1} mesure(s) d’intro avant).`
-              );
-            }
+            pendingPassageRef.current = targetRange;
+            applyPassage();
           }
         }
 
@@ -1256,7 +996,7 @@ export default function App() {
         setLoadingSongLabel(null);
       }
     },
-    [applyYoutubeContext, cancelActiveCountIn, extractYoutubeVideosFromSong, loadScoreFromBytes]
+    [applyPassage, applyYoutubeContext, cancelActiveCountIn, extractYoutubeVideosFromSong, loadScoreFromBytes]
   );
 
   // Boot alphaTab with SoundFont3 (sonivox.sf3) + IndexedDB library
@@ -1271,6 +1011,9 @@ export default function App() {
     const settings = new alphaTab.Settings();
     settings.core.fontDirectory = `${import.meta.env.BASE_URL}font/`;
     settings.core.useWorkers = true;
+    // Le titre est déjà affiché au-dessus de la partition
+    settings.notation.elements.set(alphaTab.NotationElement.ScoreTitle, false);
+    settings.notation.elements.set(alphaTab.NotationElement.ScoreArtist, false);
     settings.notation.elements.set(alphaTab.NotationElement.TrackNames, true);
     settings.notation.elements.set(alphaTab.NotationElement.BarNumber, true);
     // Disable alphaTab's above-staff EffectLyrics (collides with markers and crushes TAB spacing);
@@ -1295,7 +1038,7 @@ export default function App() {
     settings.player.enableAnimatedBeatCursor = true;
     settings.player.enableElementHighlighting = true;
     settings.player.scrollMode = alphaTab.ScrollMode.Continuous;
-    settings.player.positionUpdateIntervalInMilliseconds = 50;
+    settings.player.positionUpdateIntervalInMilliseconds = 20;
     applyScoreThemeResources(settings, scoreThemeRef.current);
 
     const api = new alphaTab.AlphaTabApi(alphaTabHostRef.current, settings);
@@ -1327,14 +1070,12 @@ export default function App() {
     api.soundFontLoad.on((args) => {
       if (cancelled) return;
       if (args.total > 0) {
-        setSoundFontProgress(Math.min(99, Math.round((args.loaded / args.total) * 100)));
       }
     });
 
     api.soundFontLoaded.on(() => {
       if (cancelled) return;
       setSoundFontReady(true);
-      setSoundFontProgress(100);
     });
 
     api.playerReady.on(() => {
@@ -1361,7 +1102,10 @@ export default function App() {
         setLyricPhrases([]);
       }
       const restore = pendingMidiRestoreRef.current;
-      if (!restore) return;
+      if (!restore) {
+        applyPassage();
+        return;
+      }
       pendingMidiRestoreRef.current = null;
 
       const score = scoreRef.current;
@@ -1453,6 +1197,25 @@ export default function App() {
       const msBucket = Math.floor(args.currentTime / 250);
       const last = lastSnapshotCommitRef.current;
       const isSeekEvent = Boolean(args.isSeek);
+      // Boucle avec vidéo : on ramène partition et vidéo ensemble, juste avant la fin du passage
+      const loopRange = api.isLooping && ytControllerRef.current ? api.playbackRange : null;
+      if (
+        loopRange &&
+        !isSeekEvent &&
+        api.playerState === alphaTab.synth.PlayerState.Playing &&
+        args.currentTick >= loopRange.endTick - 200 &&
+        performance.now() - loopSeekAtRef.current > 1000
+      ) {
+        loopSeekAtRef.current = performance.now();
+        suppressYtSeekUntilRef.current = 0;
+        ytSmoothedErrRef.current = 0;
+        const target = loopRange.startTick;
+        // Hors de l'événement en cours, sinon alphaTab ignore la nouvelle position
+        window.setTimeout(() => {
+          api.tickPosition = target;
+        }, 0);
+        return;
+      }
       const isPausedNow = api.playerState !== alphaTab.synth.PlayerState.Playing;
 
       // Always keep unthrottled live playback position in tabSongMsRef so YouTube PLL sync
@@ -1586,6 +1349,7 @@ export default function App() {
       setError(msg);
     });
 
+    const bootToken = loadTokenRef.current;
     void (async () => {
       try {
         const { folders: loadedFolders, songs: loadedSongs } = await initializeAndLoadLibrary(
@@ -1604,7 +1368,7 @@ export default function App() {
           .filter((s) => typeof s.lastPlayedAt === 'number')
           .sort((a, b) => (b.lastPlayedAt ?? 0) - (a.lastPlayedAt ?? 0))[0];
         const initialSong = mostRecentPlayed ?? activeInitialPool[0];
-        if (initialSong) {
+        if (initialSong && loadTokenRef.current === bootToken) {
           const videos = extractYoutubeVideosFromSong(initialSong);
           setYoutubeVideos(videos);
           const initVideoId =
@@ -1651,6 +1415,7 @@ export default function App() {
             songsterrSongId: initialSong.songsterrSongId,
             fileFormat: initFormat,
             songsterrJson: parsedInitialSongJson,
+            stillWanted: () => loadTokenRef.current === bootToken,
           });
         }
       } catch (err) {
@@ -1673,13 +1438,16 @@ export default function App() {
   }, []);
 
   function handlePreviewMidi(midi: number) {
-    const api = apiRef.current;
-    if (!api?.player || !soundFontReady) return;
     const focusTrack = scoreRef.current?.tracks[focusTrackIndexRef.current];
     const focusCfg = configsRef.current[focusTrackIndexRef.current];
-    const isPercussion = Boolean(focusTrack?.staves[0]?.isPercussion || focusCfg?.role === 'drums');
-    const program = focusCfg?.program ?? 33;
-    api.player.playOneTimeMidiFile(buildPreviewMidiFile(midi, program, isPercussion));
+    if (!focusTrack?.staves[0]?.isPercussion && focusCfg?.role !== 'drums') {
+      // Own audio output: works without a score, during playback, and while a video mutes the synth
+      playBassReferenceMidi(midi, 1.4, 0.4);
+      return;
+    }
+    const api = apiRef.current;
+    if (!api?.player || !soundFontReady) return;
+    api.player.playOneTimeMidiFile(buildDrumPreviewMidiFile(midi));
   }
 
   function handleTargetBpmChange(nextBpm: number) {
@@ -1736,15 +1504,6 @@ export default function App() {
     }
   }
 
-  function handleResetSpeedTrainer() {
-    prevLoopTickRef.current = null;
-    const prev = speedTrainerRef.current;
-    handleTargetBpmChange(prev.startBpm);
-    const next: SpeedTrainerConfig = { ...prev, currentLoopPass: 0 };
-    speedTrainerRef.current = next;
-    setSpeedTrainer(next);
-  }
-
   const handleLiveMatchChange = useCallback(
     (status: LiveNoteMatchStatus) => {
       setLiveMatchStatus(status);
@@ -1757,14 +1516,6 @@ export default function App() {
     setMasteringPreset(preset);
   }
 
-  function formatTransportTime(ms: number): string {
-    if (!Number.isFinite(ms) || ms <= 0) return '0:00';
-    const totalSec = Math.floor(ms / 1000);
-    const min = Math.floor(totalSec / 60);
-    const sec = totalSec % 60;
-    return `${min}:${String(sec).padStart(2, '0')}`;
-  }
-
   function handleMasterVolumeChange(nextVolume: number) {
     if (nextVolume > 0.01) {
       lastNonZeroVolumeRef.current = nextVolume;
@@ -1772,29 +1523,6 @@ export default function App() {
     setMasterVolume(nextVolume);
     if (apiRef.current && !synthMutedForYoutube) {
       apiRef.current.masterVolume = nextVolume;
-    }
-  }
-
-  function handleToggleMuteVolume() {
-    if (synthMutedForYoutube) {
-      setSynthMutedForYoutube(false);
-      try {
-        apiRef.current?.player?.output?.activate?.();
-      } catch {
-        // Ignore if unsupported
-      }
-      const restore = masterVolume > 0.01 ? masterVolume : lastNonZeroVolumeRef.current || 0.9;
-      setMasterVolume(restore);
-      if (apiRef.current) {
-        apiRef.current.masterVolume = restore;
-      }
-      return;
-    }
-    if (masterVolume > 0.01) {
-      lastNonZeroVolumeRef.current = masterVolume;
-      handleMasterVolumeChange(0);
-    } else {
-      handleMasterVolumeChange(lastNonZeroVolumeRef.current || 0.9);
     }
   }
 
@@ -1884,6 +1612,10 @@ export default function App() {
     const err = payload.tabSec - currentTabSec; // positive = tab is behind video, speed up
     const absErr = Math.abs(err);
 
+    // Laisse à la vidéo le temps de rejoindre le début de la boucle
+    const sinceLoop = now - loopSeekAtRef.current;
+    if (sinceLoop < 500 || (sinceLoop < 4000 && absErr > 1.15)) return;
+
     // 1. Clean initial snap once on video play start (>0.12s) or big user scrub (>1.15s)
     const shouldHardSnap =
       payload.forceSnap ||
@@ -1924,6 +1656,8 @@ export default function App() {
   function handleYouTubePlayStateChange(ytPlaying: boolean) {
     const api = apiRef.current;
     if (!api || !playerReady || !soundFontReady) return;
+    // Au retour de boucle, la vidéo charge un instant : ce n'est pas une vraie pause
+    if (!ytPlaying && performance.now() - loopSeekAtRef.current < 2500) return;
     if (ytPlaying && api.playerState !== alphaTab.synth.PlayerState.Playing) {
       ytInitialSnapDoneRef.current = false;
       ytSmoothedErrRef.current = 0;
@@ -2025,6 +1759,8 @@ export default function App() {
   }
 
   function handleTogglePlayPause() {
+    // Un vrai clic passe toujours, même juste après un retour de boucle
+    loopSeekAtRef.current = 0;
     const api = apiRef.current;
     if (!api) return;
 
@@ -2039,7 +1775,7 @@ export default function App() {
     }
 
     if (youtubeBlockingPlay) {
-      setNotice('Initialisation de la vidéo en cours — patientez un instant.');
+      setNotice('La vidéo se prépare. Attends un instant.');
       return;
     }
     ytInitialSnapDoneRef.current = false;
@@ -2084,14 +1820,15 @@ export default function App() {
 
     countInHandleRef.current = scheduleCountIn(metronomeConfigRef.current, {
       beatsPerBar,
-      bpm: targetBpmRef.current,
+      // En 6/8, un temps compté vaut une croche : deux fois plus rapide que la noire.
+      bpm: (targetBpmRef.current * (scoreRef.current?.masterBars[startBarIndex]?.timeSignatureDenominator ?? 4)) / 4,
       onVisualBeat: (beatIdx) => {
         setSnapshot((prev) => ({ ...prev, beatInBar: beatIdx }));
       },
       onComplete: () => {
         countInHandleRef.current = null;
         setCountingIn(false);
-        lastMetronomeSlotRef.current = `${startBarIndex}:0:0`;
+        lastMetronomeSlotRef.current = null;
         if (shouldStartViaYoutube) {
           const triggered = ytControllerRef.current?.play() ?? false;
           if (!triggered) {
@@ -2104,14 +1841,6 @@ export default function App() {
     });
   }
 
-  function handleToggleLoop() {
-    const next = !isLooping;
-    setIsLooping(next);
-    if (apiRef.current) {
-      apiRef.current.isLooping = next;
-    }
-  }
-
   function handleLoopCurrentBar() {
     const api = apiRef.current;
     const score = scoreRef.current;
@@ -2120,8 +1849,8 @@ export default function App() {
     const mb = score.masterBars[snapshot.barIndex];
     if (!mb) return;
     const range = new alphaTab.synth.PlaybackRange();
-    range.startTick = mb.start;
-    range.endTick = mb.start + mb.calculateDuration();
+    range.startTick = scoreTickToMidiTick(api.tickCache, score, mb.start);
+    range.endTick = range.startTick + mb.calculateDuration();
     api.playbackRange = range;
     api.isLooping = true;
     setHasRange(true);
@@ -2272,25 +2001,20 @@ export default function App() {
     api.settings.display.stretchForce = 1.6;
     api.updateSettings();
     try {
-      api.tex(alphaTex);
-      setNotice(`Exercice corde à vide prêt : ${label}.`);
+      const importer = new alphaTab.importer.AlphaTexImporter();
+      importer.initFromString(alphaTex, api.settings);
+      // Not a library song: drop its lyrics and video so they cannot play over the exercise
+      activeSongJsonRef.current = null;
+      applyYoutubeContext([]);
+      practiceModeRef.current = 'bass';
+      if (!loadAdaptedScore(importer.readScore(), label)) return;
+      setActiveLibrarySongId(null);
+      setScoreTitle(label);
+      setScoreSubtitle(`Mode corde à vide universel · ${bpm} BPM · Mesures élargies`);
       setActiveView('practice');
     } catch (err) {
       setError(`Impossible de charger l’exercice corde à vide : ${err instanceof Error ? err.message : String(err)}`);
     }
-  }
-
-  function handleStartGlobalOpenStringDrill(drillId: string, stringNumOverride?: OpenStringNum) {
-    const drill = GLOBAL_OPEN_STRING_DRILLS.find((d) => d.id === drillId);
-    if (!drill) return;
-    const sNum = stringNumOverride ?? globalOpenStringNum;
-    const noteFr = OPEN_STRING_OPTIONS.find((o) => o.stringNum === sNum)?.noteFr ?? 'Mi';
-    if (activeLibrarySongId && !activeOpenStringLabel) {
-      const currentSong = librarySongsRef.current.find((s) => s.id === activeLibrarySongId) ?? null;
-      savedSongBeforeOpenRef.current = currentSong;
-    }
-    const tex = drill.buildAlphaTex(sNum, drill.defaultBpm);
-    loadGlobalAlphaTexString(tex, `${drill.shortLabel} (${noteFr})`, drill.defaultBpm);
   }
 
   function handleToggleLyrics() {
@@ -2427,25 +2151,13 @@ export default function App() {
     }
   }
 
-  function handleConvertCurrentSongToOpenString(
-    stringNumOverride?: OpenStringNum,
-    fullSong = false
-  ) {
+  /** Garde le rythme du morceau, mais tout sur la corde de Mi à vide. */
+  function handleConvertCurrentSongToOpenString() {
     const score = scoreRef.current;
-    if (!score) {
-      setError('Chargez d’abord un morceau ou lancez un exercice rythmé.');
-      return;
-    }
-    const sNum = stringNumOverride ?? globalOpenStringNum;
-    const noteFr = OPEN_STRING_OPTIONS.find((o) => o.stringNum === sNum)?.noteFr ?? 'Mi';
-    const startBar = fullSong ? 0 : Math.max(0, snapshot.barIndex || 0);
-    const tex = buildOpenStringAlphaTexFromScore(
-      score,
-      focusTrackIndexRef.current,
-      sNum,
-      startBar,
-      fullSong ? 'all' : 8
-    );
+    if (!score) return;
+    // Pour une chanson importée, l'analyseur garde liaisons, doubles points et notes étouffées ; sinon, on lit la partition affichée.
+    const imported = librarySongsRef.current.find((s) => s.id === activeLibrarySongId);
+    const tex = (imported && wholeRhythmTex(imported)) || buildOpenStringAlphaTexFromScore(score, focusTrackIndexRef.current, 4, 0, 'all');
     if (!tex) {
       setError('Impossible d’extraire le rythme de ce morceau.');
       return;
@@ -2455,8 +2167,7 @@ export default function App() {
       savedSongBeforeOpenRef.current = currentSong;
     }
     const bpm = Math.max(40, Math.round((score.tempo || 96) * 0.72));
-    const scopeText = fullSong ? 'Entier' : '8 m.';
-    loadGlobalAlphaTexString(tex, `${scoreTitle} (${scopeText}) — Corde ${noteFr}`, bpm);
+    loadGlobalAlphaTexString(tex, `${scoreTitle} (corde à vide)`, bpm);
   }
 
   function handleRestoreSongFromOpenString() {
@@ -2468,7 +2179,7 @@ export default function App() {
     } else {
       setActiveLibrarySongId(null);
       setScoreTitle('Aucune partition chargée');
-      setScoreSubtitle('Cliquez sur Importer ou lancez un exercice');
+      setScoreSubtitle('Aucune chanson ouverte');
     }
   }
 
@@ -2575,30 +2286,21 @@ export default function App() {
   async function batchImportEntries(
     items: Array<{ fileName: string; bytes: Uint8Array; sourceLabel?: string }>,
     source: SongSourceType
-  ): Promise<number> {
+  ): Promise<ImportReport> {
+    const added: LibrarySong[] = [];
+    const existing: LibrarySong[] = [];
+    const failed: ImportReport['failed'] = [];
+    const warnings: string[] = [];
     const api = apiRef.current;
-    if (!api) return 0;
-
-    let importedCount = 0;
-    const duplicates: string[] = [];
-    const failed: Array<{ fileName: string; reason: string }> = [];
-    let firstLoaded: {
-      fileName: string;
-      bytes: Uint8Array;
-      title: string;
-      songId: string;
-      songsterrSongId?: number;
-      fileFormat?: SongContentFormat;
-      songsterrJson?: SongsterrExportFile | null;
-    } | null = null;
-
+    if (!api) return { added, existing, warnings, failed: [{ fileName: 'Import', reason: 'le lecteur n’est pas encore prêt, réessaie' }] };
     for (const item of items) {
       const lower = item.fileName.toLowerCase();
       try {
-        if (lower.endsWith('.har') || lower.endsWith('.txt')) {
+        if (SONGSTERR_FILE_RE.test(lower)) {
           const text = new TextDecoder().decode(item.bytes);
           const candidates = parseSongsterrHar(text, item.fileName);
           for (const cand of candidates) {
+            warnings.push(...(cand.warnings ?? []));
             const dup = findDuplicateSong(librarySongsRef.current, {
               title: cand.title,
               artist: cand.artist,
@@ -2606,7 +2308,7 @@ export default function App() {
               payload: cand.musicXml,
             });
             if (dup) {
-              duplicates.push(`${cand.title} — ${cand.artist}`);
+              existing.push(dup);
               continue;
             }
             const slug = `${cand.title}-${cand.artist}`.toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -2637,18 +2339,7 @@ export default function App() {
               payload: cand.musicXml,
               songsterrJsonPayload: JSON.stringify(cand.songJson, null, 2),
             });
-            if (!firstLoaded) {
-              firstLoaded = {
-                fileName: saved.fileName,
-                bytes: new TextEncoder().encode(cand.musicXml),
-                title: saved.title,
-                songId: saved.id,
-                songsterrSongId: cand.songId,
-                fileFormat: 'musicxml',
-                songsterrJson: cand.songJson,
-              };
-            }
-            importedCount++;
+            added.push(saved);
           }
           continue;
         }
@@ -2656,22 +2347,8 @@ export default function App() {
         let parsed: alphaTab.model.Score;
         let fileFormat: SongContentFormat = 'binary-base64';
         let payload = '';
-        let songsterrJsonPayload: string | undefined;
-        let parsedSongJsonForBatch: SongsterrExportFile | null = null;
 
-        if (lower.endsWith('.json')) {
-          const text = new TextDecoder().decode(item.bytes);
-          const rawParsed = JSON.parse(text) as SongsterrExportFile;
-          const xml = songsterrJsonToMusicXml(rawParsed);
-          parsed = alphaTab.importer.ScoreLoader.loadScoreFromBytes(
-            new TextEncoder().encode(xml),
-            api.settings
-          );
-          fileFormat = 'musicxml';
-          payload = xml;
-          songsterrJsonPayload = text;
-          parsedSongJsonForBatch = rawParsed;
-        } else if (lower.endsWith('.atx')) {
+        if (lower.endsWith('.atx')) {
           const tex = new TextDecoder().decode(item.bytes);
           const imp = new alphaTab.importer.AlphaTexImporter();
           imp.initFromString(tex, api.settings);
@@ -2693,7 +2370,7 @@ export default function App() {
         const artist = parsed.artist?.trim() || 'Artiste inconnu';
         const dup = findDuplicateSong(librarySongsRef.current, { title, artist, payload });
         if (dup) {
-          duplicates.push(`${title} — ${artist}`);
+          existing.push(dup);
           continue;
         }
 
@@ -2715,22 +2392,8 @@ export default function App() {
           fileFormat,
           fileName: item.fileName,
           payload,
-          songsterrJsonPayload,
         });
-        if (!firstLoaded) {
-          firstLoaded = {
-            fileName: item.fileName,
-            bytes:
-              fileFormat === 'musicxml' && parsedSongJsonForBatch
-                ? new TextEncoder().encode(payload)
-                : item.bytes,
-            title: saved.title,
-            songId: saved.id,
-            fileFormat,
-            songsterrJson: parsedSongJsonForBatch,
-          };
-        }
-        importedCount++;
+        added.push(saved);
       } catch (err) {
         failed.push({
           fileName: item.fileName,
@@ -2739,44 +2402,14 @@ export default function App() {
       }
     }
 
-    setBatchReport({
-      sourceLabel: source === 'github' ? 'GitHub' : source === 'har' ? 'HAR' : 'Fichiers locaux',
-      imported: importedCount,
-      duplicates,
-      failed,
-    });
-
-    if (firstLoaded) {
-      await loadScoreFromBytes(firstLoaded.fileName, firstLoaded.bytes, firstLoaded.title, {
-        source,
-        librarySongId: firstLoaded.songId,
-        songsterrSongId: firstLoaded.songsterrSongId,
-        fileFormat: firstLoaded.fileFormat,
-        songsterrJson: firstLoaded.songsterrJson ?? null,
-      });
-    }
-    return importedCount;
+    return { added, existing, warnings, failed };
   }
 
-  async function handleLocalFilesChange(fileList: FileList | File[] | null) {
-    if (!fileList || fileList.length === 0) return;
-    if (fileList.length === 1) {
-      const file = fileList[0];
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      await loadScoreFromBytes(file.name, bytes, file.name, { source: 'local' });
-      setActiveView('practice');
-      return;
-    }
-
+  async function handleImportFiles(files: File[]): Promise<ImportReport> {
     const items = await Promise.all(
-      Array.from(fileList).map(async (file) => ({
-        fileName: file.name,
-        bytes: new Uint8Array(await file.arrayBuffer()),
-      }))
+      files.map(async (file) => ({ fileName: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }))
     );
-    const count = await batchImportEntries(items, 'local');
-    setActiveView('library');
-    setNotice(`${count} morceau(x) importé(s) dans votre bibliothèque.`);
+    return batchImportEntries(items, files.some((f) => SONGSTERR_FILE_RE.test(f.name)) ? 'har' : 'local');
   }
 
   async function handleSaveSongToLibrary(
@@ -2825,30 +2458,8 @@ export default function App() {
     return saved;
   }
 
-  async function handleOpenCourseHarSong(rawSongId: number) {
-    setOpeningHarSongId(rawSongId);
-    setError('');
-    try {
-      const existing = librarySongsRef.current.find(
-        (s) => !s.deletedAt && s.songsterrSongId === rawSongId
-      );
-      if (existing) {
-        await playLibrarySong(existing);
-        return;
-      }
-      const meta = COURSE_HAR_SONGS[rawSongId];
-      const label = meta ? `${meta.title} (${meta.artist})` : `morceau Songsterr #${rawSongId}`;
-      setNotice(`Importez ${label} via le bouton Importer pour l’ouvrir en multi-pistes.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setOpeningHarSongId(null);
-    }
-  }
-
   const focusTrack = tracks[focusTrackIndex] ?? tracks[0] ?? null;
-  const activeSongsCount = librarySongs.filter((s) => !s.deletedAt).length;
-  const isExerciseMode = activeView === 'parcours' && activeExercise !== null;
+  const isExerciseMode = (activeView === 'parcours' || activeView === 'tools' || activeView === 'library') && activeExercise !== null;
   const showScoreSurface = activeView === 'practice' || isExerciseMode;
 
   // Flush any deferred alphaTab render & reflow whenever the score surface becomes visible or resizes
@@ -2897,389 +2508,475 @@ export default function App() {
     };
   }, [showScoreSurface, isExerciseMode, activeExercise?.alphaTex]);
 
-  // Elongate measures automatically whenever opening an exercise or theory drill
+  // Mesures larges pendant un exercice, disposition normale pour une chanson
   useEffect(() => {
-    if (isExerciseMode && measureSpacingMode !== 'wide') {
-      setMeasureSpacingMode('wide');
-      applyMeasureSpacingToApi('wide');
-    }
-  }, [isExerciseMode, activeExercise?.alphaTex]);
+    const mode = isExerciseMode || window.innerWidth < 640 ? 'wide' : 'normal';
+    setMeasureSpacingMode(mode);
+    applyMeasureSpacingToApi(mode);
+  }, [isExerciseMode]);
 
-  const homeCompletedObligatory = Object.entries(courseProgress.sessions).filter(
-    ([id, entry]) => !id.endsWith('-F') && entry.declared.completed
-  ).length;
-  const homeMeasuredSeconds =
-    Object.values(courseProgress.sessions).reduce(
-      (acc, entry) => acc + (entry.measured.practiceSeconds || 0),
-      0
-    ) + (timerRunning ? elapsedSeconds : 0);
+  useEffect(() => {
+    if (!notice) return;
+    const id = window.setTimeout(() => setNotice(''), 6000);
+    return () => window.clearTimeout(id);
+  }, [notice]);
+
+  // Espace = lecture / pause, sauf quand on écrit ou qu'un bouton a le focus
+  const togglePlayRef = useRef(handleTogglePlayPause);
+  togglePlayRef.current = handleTogglePlayPause;
+  useEffect(() => {
+    if (!showScoreSurface) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.repeat || (e.target as HTMLElement).closest('input,textarea,select,button,a,summary,[role="dialog"]')) return;
+      e.preventDefault();
+      togglePlayRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showScoreSurface]);
+
+  /** Change d'écran en coupant toujours le son : plus de musique sans bouton pour l'arrêter. */
+  const goTo = (view: typeof activeView) => {
+    loadTokenRef.current++;
+    cancelActiveCountIn();
+    apiRef.current?.stop();
+    setIsPlaying(false);
+    if (showYoutube) setVideoOpen(false);
+    setSettingsOpen(false);
+    setShowTuner(false);
+    setShowMixer(false);
+    if (activeExercise) setActiveExercise(null);
+    setReview(null);
+    setPath(null);
+    setFree(null);
+    if (view === 'tools') setTool(null);
+    if (view === 'library') setAdvancedLibrary(false);
+    setActiveView(view);
+    window.scrollTo({ top: 0 });
+  };
+
+  function setVideoOpen(open: boolean) {
+    setShowYoutube(open);
+    setSynthMutedForYoutube(open);
+    const api = apiRef.current;
+    if (!api) return;
+    api.masterVolume = open ? 0 : masterVolumeRef.current > 0.01 ? masterVolumeRef.current : lastNonZeroVolumeRef.current || 0.9;
+    if (!open) api.playbackSpeed = Math.max(0.25, Math.min(2, targetBpmRef.current / Math.max(1, baseTempoBpmRef.current)));
+  }
+
+  const openSession = (id: string, from: 'home' | 'programme' = 'home') => {
+    setSessionFrom(from);
+    goTo('parcours');
+    setSessionId(id);
+  };
+
+  const openSong = (song: LibrarySong, range?: { startBar: number; endBar: number; label?: string }) => {
+    setSongBack(activeView === 'parcours' ? 'parcours' : activeView === 'tools' ? 'tools' : 'library');
+    setImportOpen(false);
+    window.scrollTo({ top: 0 });
+    void playLibrarySong(song, range);
+  };
+
+  const openReview = (item: DueReviewItem) => {
+    const found = course.dataset && findSession(course.dataset, item.sessionId);
+    const index = found ? found.session.exercices.findIndex((e) => e.id === item.exerciseKey) : -1;
+    if (!found || index < 0 || !course.dataset) return;
+    const ex = found.session.exercices[index];
+    const bpm = startingBpm(courseProgress, item.sessionId, ex);
+    goTo('tools');
+    setReview(item);
+    void handleOpenCourseExercise(buildExerciseContext(found.week, found.session, ex, bpm), bpm);
+  };
+
+  const rateReview = (outcome: ExerciseOutcome) => {
+    if (review) handleCourseProgressChange((prev) => setExerciseOutcome(prev, review.sessionId, review.exerciseKey, outcome, review.exerciseName, targetBpm));
+    goTo('home');
+  };
+
+  const paths = useMemo(() => (course.dataset ? practicePaths(course.dataset) : []), [course.dataset]);
+  const activePath = paths.find((p) => p.id === path?.id);
+  const songsPath = paths.find((p) => p.id === 'morceaux');
+  /** Ouvre un parcours ; `stepId` absent : la prochaine étape ; null : la liste. */
+  const openPath = (id: PracticePath['id'], stepId?: string | null, from?: { id: PracticePath['id']; stepId: string }) => {
+    const target = paths.find((p) => p.id === id);
+    // Tous les morceaux, fournis ou importés, vivent dans l'onglet Morceaux.
+    goTo(id === 'morceaux' ? 'library' : 'tools');
+    if (target) setPath({ id, stepId: stepId === null ? undefined : stepId ?? pathStatus(target, courseProgress, loadLastSteps()[id]).next.id, from });
+  };
+  const playFree = (step: PathStep, index: number, slowerThan?: number) => {
+    const ex = step.exercices[index];
+    const bpm = slowerThan ? slowerBpm(ex, slowerThan) : startingBpm(courseProgress, FREE_SESSION, ex);
+    setFree({ step, index, slowed: Boolean(slowerThan) });
+    window.scrollTo({ top: 0 });
+    void handleOpenCourseExercise({
+      weekNum: 0, sessionId: FREE_SESSION, exerciseKey: ex.id, exerciseName: `${step.nom} : ${ex.nom.charAt(0).toLowerCase()}${ex.nom.slice(1)}`,
+      description: ex.description,
+      paliers: ex.paliers.includes(bpm) ? ex.paliers : [...ex.paliers, bpm].sort((a, b) => a - b), activeBpm: bpm, alphaTex: ex.alphaTex,
+    }, bpm);
+  };
+  const leaveFree = () => {
+    handleExitCourseExercise();
+    setFree(null);
+    window.scrollTo({ top: 0 });
+  };
+  const rateFree = (outcome: ExerciseOutcome) => {
+    if (!free) return;
+    const ex = free.step.exercices[free.index];
+    const bpm = targetBpm;
+    handleCourseProgressChange((prev) => setExerciseOutcome(prev, FREE_SESSION, ex.id, outcome, ex.nom, bpm));
+    if (outcome === 'difficile' && !free.slowed && slowerBpm(ex, bpm) < bpm) playFree(free.step, free.index, bpm);
+    else leaveFree();
+  };
+
+  /** Retour d'un niveau dans un parcours : étape → liste (ou étape d'origine) → onglet. */
+  const backFromPath = () => {
+    if (path?.from) openPath(path.from.id, path.from.stepId);
+    else if (path?.stepId) setPath({ id: path.id });
+    else setPath(null);
+    window.scrollTo({ top: 0 });
+  };
+  const leaveSong = () => (songBack === 'parcours' ? openSession(sessionId, sessionFrom) : goTo(songBack));
+
+  /** Un seul retour pour le bouton du navigateur et le geste du téléphone. */
+  const goBack = () => {
+    if (settingsOpen) return setSettingsOpen(false);
+    if (importOpen) return setImportOpen(false);
+    if (free) return leaveFree();
+    if (review) return goTo('home');
+    if (activeView === 'practice') return leaveSong();
+    if (activeView === 'parcours') return goTo(sessionFrom);
+    if (isExerciseMode) return handleExitCourseExercise();
+    if (path) return backFromPath();
+    if (activeView === 'tools' && tool) return setTool(null);
+    if (activeView === 'library' && advancedLibrary) return setAdvancedLibrary(false);
+    goTo('home');
+  };
+  const goBackRef = useRef(goBack);
+  goBackRef.current = goBack;
+  const atHome = activeView === 'home' && !settingsOpen && !importOpen;
+  const [backCount, setBackCount] = useState(0);
+  useEffect(() => {
+    // Hors de l'accueil, une entrée d'historique attend le prochain « retour » : il change d'écran au lieu de quitter l'application.
+    if (!atHome && !(window.history.state as { bassCours?: boolean } | null)?.bassCours) window.history.pushState({ bassCours: true }, '');
+  }, [atHome, backCount]);
+  useEffect(() => {
+    const onPop = (e: PopStateEvent) => {
+      if ((e.state as { bassCours?: boolean } | null)?.bassCours) return;
+      goBackRef.current();
+      setBackCount((n) => n + 1);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  // À chaque changement d'écran, le lecteur d'écran et le clavier repartent du titre.
+  useEffect(() => {
+    const h1 = document.querySelector<HTMLElement>('main h1');
+    if (!h1) return;
+    h1.tabIndex = -1;
+    h1.focus({ preventScroll: true });
+  }, [activeView, path?.id, path?.stepId, tool, free, review]);
+
+  // Tout ce qui se joue compte dans les jours joués : séance, parcours libre, révision ou chanson importée.
+  usePracticeClock(
+    activeView === 'parcours' || (activeView === 'practice' && songBack === 'parcours') ? sessionId : showScoreSurface ? FREE_SESSION : null,
+    handleCourseProgressChange, isPlaying
+  );
+
+  const playLabel = countingIn ? 'Annuler le décompte' : isPlaying ? 'Pause' : 'Jouer';
+  const playIcon = !soundFontReady || !playerReady || youtubeBlockingPlay
+    ? <Loader2 className="h-5 w-5 animate-spin" />
+    : isPlaying || countingIn ? <Pause className="h-5 w-5 fill-current" /> : <Play className="h-5 w-5 fill-current" />;
+  const playDisabled = !playerReady || !soundFontReady || youtubeBlockingPlay || tracks.length === 0;
+  const inSession = activeView === 'parcours';
+  const showNav = !inSession && activeView !== 'practice' && !isExerciseMode;
+  const fretboard = (
+    <Fretboard focusTrack={activeView === 'practice' ? focusTrack : null} focusRole={configs[focusTrackIndex]?.role} snapshot={snapshot} liveMatchStatus={liveMatchStatus} onPreviewMidi={handlePreviewMidi} />
+  );
+  const NAV = [
+    { view: 'home' as const, label: 'Aujourd’hui', icon: House },
+    { view: 'tools' as const, label: 'S’entraîner', icon: Dumbbell },
+    { view: 'library' as const, label: 'Morceaux', icon: Music2 },
+    { view: 'programme' as const, label: 'Programme', icon: CalendarDays },
+  ];
+
+  const handleTrashSong = async (songId: string) => {
+              const target = librarySongsRef.current.find((s) => s.id === songId);
+              if (!target) return;
+              const trashed: LibrarySong = { ...target, deletedAt: Date.now() };
+              await saveLibrarySong(trashed);
+              setLibrarySongs((prev) => {
+                const next = prev.map((s) => (s.id === songId ? trashed : s));
+                librarySongsRef.current = next;
+                return next;
+              });
+              if (activeLibrarySongId === songId) {
+                setActiveLibrarySongId(null);
+              }
+              setNotice(`« ${target.title} » déplacé dans la corbeille.`);
+            };
+  const handleRestoreSong = async (songId: string) => {
+              const target = librarySongsRef.current.find((s) => s.id === songId);
+              if (!target) return;
+              const restored: LibrarySong = { ...target, deletedAt: undefined };
+              await saveLibrarySong(restored);
+              setLibrarySongs((prev) => {
+                const next = prev.map((s) => (s.id === songId ? restored : s));
+                librarySongsRef.current = next;
+                return next;
+              });
+              setNotice(`« ${target.title} » restauré dans la bibliothèque.`);
+            };
+  const handleEmptyTrash = async () => {
+              const ids = librarySongsRef.current.filter((s) => s.deletedAt).map((s) => s.id);
+              await deleteLibrarySongsBatch(ids);
+              setLibrarySongs((prev) => {
+                const next = prev.filter((s) => !s.deletedAt);
+                librarySongsRef.current = next;
+                return next;
+              });
+            };
 
   return (
-    <div
-      className={`min-h-screen bg-[#0d0b12] text-[#ede9f5] ${
-        showScoreSurface ? 'pb-24' : 'pb-12'
-      }`}
-    >
-      {/* Strict 3-zone Top Bar: Gallu Brand — 4 nav links — 1 unified Import menu */}
-      <header className="sticky top-0 z-40 border-b border-[#2b253d] bg-[#161320]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-8 px-6 py-3">
-          {/* Zone 1: Gallu Logo + Bass Cours (returns to Opening Screen) */}
-          <button
-            type="button"
-            onClick={() => setActiveView('home')}
-            className="flex shrink-0 items-center gap-2.5 whitespace-nowrap group"
-            title="Retour à l'accueil Bass Cours"
-          >
-            <img
-              src={galluMascot}
-              alt="Gallu"
-              className={`h-9 w-9 rounded-lg border object-cover object-[58%_22%] transition-transform group-hover:scale-105 ${
-                isPlaying
-                  ? 'gallu-anim-groove border-[#8a4fd1] shadow-[0_0_10px_rgba(138,79,209,0.45)]'
-                  : 'border-[#3a3154]'
-              }`}
-              referrerPolicy="no-referrer"
-            />
-            <span className="font-['Outfit'] text-lg font-bold tracking-tight text-white">
-              Bass Cours
-            </span>
-          </button>
-
-          {/* Zone 2: 3 clear destinations */}
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium">
-            <button
-              type="button"
-              onClick={() => setActiveView('parcours')}
-              className={`border-b-2 py-1 transition-colors whitespace-nowrap shrink-0 ${
-                activeView === 'parcours'
-                  ? 'border-[#8a4fd1] text-white'
-                  : 'border-transparent text-[#a39bb8] hover:text-white'
-              }`}
-            >
-              Parcours
+    <div className={`min-h-screen bg-bg text-ink ${activeView === 'practice' ? 'pb-28' : inSession || free || review ? 'pb-24' : 'pb-24 md:pb-8'}`}>
+      {showNav && (
+        <header className="border-b border-line bg-surface">
+          <div className="mx-auto flex min-h-16 max-w-[1120px] items-center justify-between gap-6 px-4 sm:px-6">
+            <button type="button" onClick={() => goTo('home')} className="flex min-h-11 items-center gap-2.5">
+              <img src={galluMascot} alt="" className="h-9 w-9 rounded-lg object-cover object-[58%_22%]" />
+              <span className="font-['Outfit'] text-[18px] font-bold text-white">Bass Cours</span>
             </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveView('library')}
-              className={`border-b-2 py-1 transition-colors whitespace-nowrap shrink-0 ${
-                activeView === 'library'
-                  ? 'border-[#8a4fd1] text-white'
-                  : 'border-transparent text-[#a39bb8] hover:text-white'
-              }`}
-            >
-              Bibliothèque{' '}
-              <span className="ml-0.5 font-['JetBrains_Mono'] text-xs text-[#8f86a8] tabular-nums">
-                {activeSongsCount}
-              </span>
+            <nav aria-label="Navigation principale" className="hidden gap-1 md:flex">
+              {NAV.map((n) => (
+                <button key={n.view} type="button" onClick={() => goTo(n.view)} aria-current={activeView === n.view ? 'page' : undefined} className={`min-h-11 rounded-lg px-4 text-base font-medium ${activeView === n.view ? 'bg-raised text-white' : 'text-muted hover:text-white'}`}>
+                  {n.label}
+                </button>
+              ))}
+            </nav>
+          </div>
+        </header>
+      )}
+      {showNav && (
+        <nav aria-label="Navigation principale" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-surface md:hidden">
+          {NAV.map((n) => (
+            <button key={n.view} type="button" onClick={() => goTo(n.view)} aria-current={activeView === n.view ? 'page' : undefined} className={`flex min-h-16 flex-col items-center justify-center gap-1 text-[13px] ${activeView === n.view ? 'text-white' : 'text-muted'}`}>
+              <n.icon className="h-5 w-5" />
+              {n.label}
             </button>
+          ))}
+        </nav>
+      )}
 
-            <button
-              type="button"
-              onClick={() => setActiveView('practice')}
-              className={`border-b-2 py-1 transition-colors whitespace-nowrap shrink-0 ${
-                activeView === 'practice'
-                  ? 'border-[#8a4fd1] text-white'
-                  : 'border-transparent text-[#a39bb8] hover:text-white'
-              }`}
-            >
-              Lecteur
-            </button>
-          </nav>
+      {(error || notice) && (
+        <p role={error ? 'alert' : 'status'} className={`fixed inset-x-4 top-20 z-50 mx-auto flex max-w-[640px] items-center gap-3 rounded-xl bg-raised px-4 py-3 text-base shadow-lg ${error ? 'text-danger' : 'text-ink'}`}>
+          <span className="flex-1">{error || notice}</span>
+          <button type="button" className="min-h-9 font-semibold text-accent-ink" onClick={() => { setError(''); setNotice(''); }}>Fermer</button>
+        </p>
+      )}
 
-          {/* Zone 3: Single unified import entry point */}
-          <button
-            type="button"
-            onClick={() => setHarModalOpen(true)}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#663399] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#7b42b5] whitespace-nowrap shrink-0"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            Importer
-          </button>
-        </div>
-
-        {/* Compact single-row mobile navigation */}
-        <div className="flex items-center gap-4 overflow-x-auto border-t border-[#2b253d] px-6 py-2 text-xs font-medium md:hidden">
-          <button
-            type="button"
-            onClick={() => setActiveView('parcours')}
-            className={`border-b-2 py-0.5 transition-colors whitespace-nowrap ${
-              activeView === 'parcours'
-                ? 'border-[#8a4fd1] text-white'
-                : 'border-transparent text-[#a39bb8]'
-            }`}
-          >
-            Parcours
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveView('library')}
-            className={`border-b-2 py-0.5 transition-colors whitespace-nowrap ${
-              activeView === 'library'
-                ? 'border-[#8a4fd1] text-white'
-                : 'border-transparent text-[#a39bb8]'
-            }`}
-          >
-            Bibliothèque {activeSongsCount}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveView('practice')}
-            className={`border-b-2 py-0.5 transition-colors whitespace-nowrap ${
-              activeView === 'practice'
-                ? 'border-[#8a4fd1] text-white'
-                : 'border-transparent text-[#a39bb8]'
-            }`}
-          >
-            Lecteur
-          </button>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-[1600px] px-6 pt-5">
-        {/* Opening Screen — Gallu & Bass Cours */}
-        {activeView === 'home' && (
-          <HomeView
-            completedObligatory={homeCompletedObligatory}
-            totalObligatory={104}
-            measuredTotalSeconds={homeMeasuredSeconds}
-            libraryCount={activeSongsCount}
-            hasResumeTarget={homeCompletedObligatory < 104}
-            onStartParcours={() => {
-              setResumeTriggerNonce((n) => n + 1);
-              setActiveView('parcours');
-            }}
-            onOpenLibrary={() => setActiveView('library')}
-            onOpenPlayer={() => setActiveView('practice')}
-            onOpenTour={() => setTourOpen(true)}
+      <main className="mx-auto max-w-[1168px] px-4 sm:px-6">
+        {!course.dataset && (activeView === 'home' || activeView === 'programme' || inSession) && (
+          <div className="pt-16 text-center text-base text-muted">
+            {course.error || 'Chargement du programme…'}
+            {course.error && <button type="button" className="btn btn-primary mx-auto mt-4" onClick={course.retry}>Réessayer</button>}
+          </div>
+        )}
+        {activeView === 'home' && course.dataset && (
+          <TodayScreen dataset={course.dataset} progress={courseProgress} onStart={(id) => openSession(id)} onReview={openReview} onStarter={() => { goTo('tools'); setTool('depart'); }} onPractice={(id) => openPath(id)} />
+        )}
+        {activeView === 'programme' && course.dataset && (
+          <ProgrammeScreen dataset={course.dataset} progress={courseProgress} lastSessionId={sessionFrom === 'programme' ? sessionId : ''} onOpenSession={(id) => openSession(id, 'programme')} />
+        )}
+        {inSession && course.dataset && (
+          <SessionScreen
+            key={sessionId}
+            dataset={course.dataset}
+            sessionId={sessionId}
+            progress={courseProgress}
+            onProgressChange={handleCourseProgressChange}
+            songs={librarySongs}
+            activeBpm={targetBpm}
+            onOpenExercise={(ctx, bpm) => void handleOpenCourseExercise(ctx, bpm)}
+            onCloseExercise={handleExitCourseExercise}
+            onPlaySong={openSong}
+            onImport={() => setImportOpen(true)}
+            onQuit={() => goTo(sessionFrom)}
+            onOpenSession={(id) => openSession(id, sessionFrom)}
           />
         )}
-
-        {/* Shared Workspace keeping Parcours & the single alphaTab canvas stably mounted */}
-        <div
-          className={
-            isExerciseMode
-              ? 'grid grid-cols-1 gap-5 lg:grid-cols-[360px_minmax(0,1fr)] lg:items-start'
-              : activeView === 'practice'
-              ? 'space-y-4'
-              : activeView === 'parcours'
-              ? 'block'
-              : 'hidden'
-          }
-        >
-          {/* Parcours View / Left Exercise Rail (stays mounted for zero loss of state!) */}
-          <div className={activeView === 'parcours' ? 'min-w-0' : 'hidden'}>
-            <ParcoursView
-              isActive={activeView === 'parcours'}
-              progress={courseProgress}
-              onProgressChange={handleCourseProgressChange}
-              activeExercise={activeExercise}
-              activeBpm={targetBpm}
-              onChangeBpm={handleTargetBpmChange}
-              onSelectExercise={(ctx, _playlist, initialBpm) =>
-                void handleOpenCourseExercise(ctx, initialBpm)
-              }
-              onExitExercise={handleExitCourseExercise}
-              onOpenCourseHarSong={(songId) => void handleOpenCourseHarSong(songId)}
-              openingHarSongId={openingHarSongId}
-              timerRunning={timerRunning}
-              elapsedSeconds={elapsedSeconds}
-              onToggleTimer={handleToggleTimer}
-              onResetTimer={handleResetTimer}
-              resumeTriggerNonce={resumeTriggerNonce}
-              librarySongs={librarySongs}
-              onPlayLibrarySong={(song, range) => void playLibrarySong(song, range)}
-              currentSongTitle={scoreRef.current?.title || scoreTitle}
-              currentSongTotalBars={scoreRef.current?.masterBars?.length ?? 0}
-              onExtractCurrentSongBars={handleExtractCurrentSongBars}
-            />
+        {(activeView === 'tools' || activeView === 'library') && !isExerciseMode && !review && activePath && (
+          <PathScreen
+            key={activePath.id}
+            path={activePath} stepId={path?.stepId} progress={courseProgress}
+            backLabel={path?.from ? paths.flatMap(stepsOf).find((x) => x.id === path.from!.stepId)?.nom ?? 'Retour' : path?.stepId ? activePath.id === 'morceaux' ? 'Les 26 morceaux' : activePath.nom : activePath.id === 'morceaux' ? 'Morceaux' : 'S’entraîner'}
+            onOpenStep={(stepId) => { setPath({ id: activePath.id, stepId }); window.scrollTo({ top: 0 }); }}
+            onOpenSong={(week) => openPath('morceaux', `m${String(week).padStart(2, '0')}`, path?.stepId ? { id: activePath.id, stepId: path.stepId } : undefined)}
+            onPlay={(step, index) => playFree(step, index)}
+            onBack={backFromPath}
+          />
+        )}
+        {activeView === 'tools' && !isExerciseMode && !review && !activePath && (
+          <ToolsScreen
+            tool={tool}
+            onChangeTool={(next) => { setTool(next); window.scrollTo({ top: 0 }); }}
+            onLaunch={(ctx, bpm) => void handleOpenCourseExercise(ctx, bpm)}
+            paths={paths.filter((p) => p.id !== 'morceaux')}
+            toolsOpen={toolsOpen}
+            onToolsOpen={setToolsOpen}
+            progress={courseProgress}
+            onOpenPath={(id) => openPath(id, null)}
+            neck={fretboard}
+            onStarterDone={() => goTo('home')}
+            bonus={course.dataset?.bonus}
+            composer={{
+              currentSongTitle: scoreRef.current?.title || scoreTitle,
+              currentSongTotalBars: scoreRef.current?.masterBars?.length ?? 0,
+              onExtractCurrentSongBars: handleExtractCurrentSongBars,
+            }}
+          />
+        )}
+        {(activeView === 'tools' || activeView === 'library') && isExerciseMode && activeExercise && free && (
+          <FreePlayer title={activeExercise.exerciseName} text={activeExercise.description} criterion={free.step.critere} slowedTo={free.slowed ? activeExercise.activeBpm : null} onRate={rateFree} onBack={leaveFree} />
+        )}
+        {activeView === 'tools' && isExerciseMode && activeExercise && !free && (
+          <div className="mx-auto max-w-[1120px] pb-4 pt-3">
+            <button type="button" className="btn btn-quiet -ml-2" onClick={() => (review ? goTo('home') : handleExitCourseExercise())}>
+              <ArrowLeft className="h-5 w-5" /> {review ? 'Aujourd’hui' : 'Retour'}
+            </button>
+            <h1 className="text-[24px] font-bold text-white">{activeExercise.exerciseName}</h1>
+            <p className="mt-1 max-w-[760px] text-base leading-relaxed text-ink">{activeExercise.description}</p>
+            {review && (
+              <footer className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface">
+                <div className="mx-auto flex min-h-[72px] max-w-[1120px] items-center justify-end px-4 sm:px-6"><RatingBar onRate={rateReview} /></div>
+              </footer>
+            )}
           </div>
+        )}
+        {activeView === 'library' && !advancedLibrary && !activePath && !isExerciseMode && (
+          <SongsScreen
+            builtIn={songsPath && { title: pathStatus(songsPath, courseProgress, loadLastSteps().morceaux).next.nom, total: 26 }}
+            onOpenBuiltIn={(list) => openPath('morceaux', list ? null : undefined)}
+            songs={librarySongs}
+            onPlay={(song) => openSong(song)}
+            onImport={() => setImportOpen(true)}
+            onTrash={(id) => void handleTrashSong(id)}
+            onRestore={(id) => void handleRestoreSong(id)}
+            onEmptyTrash={() => void handleEmptyTrash()}
+            onAdvanced={() => setAdvancedLibrary(true)}
+          />
+        )}
+        {activeView === 'library' && advancedLibrary && (
+          <div className="readable pt-3">
+            <button type="button" className="btn btn-quiet -ml-2 mb-2" onClick={() => setAdvancedLibrary(false)}><ArrowLeft className="h-5 w-5" /> Morceaux</button>
+          <LibraryBrowserView
+            folders={folders}
+            songs={librarySongs}
+            activeLibrarySongId={activeLibrarySongId}
+            onPlaySong={(song) => openSong(song)}
+            onCreateFolder={async (name) => {
+              const folder: LibraryFolder = {
+                id: `folder-${Date.now()}`,
+                name,
+                createdAt: Date.now(),
+              };
+              await saveLibraryFolder(folder);
+              setFolders((prev) => [...prev, folder]);
+            }}
+            onDeleteFolder={async (folderId) => {
+              await deleteLibraryFolder(folderId);
+              setFolders((prev) => prev.filter((f) => f.id !== folderId));
+            }}
+            onToggleFavorite={async (songId) => {
+              const target = librarySongs.find((s) => s.id === songId);
+              if (!target) return;
+              const updated: LibrarySong = { ...target, favorite: !target.favorite };
+              await saveLibrarySong(updated);
+              setLibrarySongs((prev) => prev.map((s) => (s.id === songId ? updated : s)));
+            }}
+            onUpdateSongMeta={async (songId, patch) => {
+              const target = librarySongs.find((s) => s.id === songId);
+              if (!target) return;
+              const updated: LibrarySong = { ...target, ...patch };
+              await saveLibrarySong(updated);
+              setLibrarySongs((prev) => prev.map((s) => (s.id === songId ? updated : s)));
+            }}
+            onDeleteSong={handleTrashSong}
+            onRestoreSong={handleRestoreSong}
+            onPermanentDeleteSong={async (songId) => {
+              await deleteLibrarySong(songId);
+              setLibrarySongs((prev) => {
+                const next = prev.filter((s) => s.id !== songId);
+                librarySongsRef.current = next;
+                return next;
+              });
+            }}
+            onDeleteAllSongs={async () => {
+              apiRef.current?.stop();
+              await deleteLibrarySongsBatch(librarySongsRef.current.map((s) => s.id));
+              // Restart clean: player, video and lyrics may still hold a deleted song
+              window.location.reload();
+            }}
+            onEmptyTrash={handleEmptyTrash}
+            onImportBackupJson={async (rawText) => {
+              const backup = parseLibraryBackupJson(rawText);
+              const existingFolderIds = new Set(folders.map((f) => f.id));
+              const newFolders = backup.folders.filter((f) => !existingFolderIds.has(f.id));
 
-          {/* Single Shared Score Surface (full song tools in Lecteur, focused exercise tab in Parcours) */}
-          <div className={showScoreSurface ? 'min-w-0 space-y-4' : 'hidden'}>
-            {activeView === 'practice' && (
-              <>
-                <section className="flex flex-wrap items-end justify-between gap-4">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <h1 className="font-['Outfit'] text-2xl font-bold tracking-tight text-white [text-wrap:balance]">
-                        {scoreTitle}
-                      </h1>
-                      {pendingDraft && (
-                        <button
-                          type="button"
-                          onClick={() => setSaveModalOpen(true)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#663399]/60 bg-[#663399]/20 px-3 py-1 text-xs font-medium text-[#e3d1f7] transition-colors hover:bg-[#663399]/35 whitespace-nowrap"
-                        >
-                          <FolderPlus className="h-3.5 w-3.5" />
-                          Sauvegarder
-                        </button>
-                      )}
-                    </div>
-                    <p className="mt-1 text-xs text-[#a39bb8]">{scoreSubtitle}</p>
-                    {notice && (
-                      <p className="mt-2 rounded-lg border border-[#663399]/50 bg-[#663399]/15 px-3 py-1.5 text-xs text-[#e3d1f7]">
-                        {notice}
-                      </p>
+              const currentSongs = [...librarySongsRef.current];
+              const newSongs: LibrarySong[] = [];
+              for (const s of backup.songs) {
+                if (currentSongs.some((ex) => ex.id === s.id)) continue;
+                const dup = findDuplicateSong(currentSongs, {
+                  title: s.title,
+                  artist: s.artist,
+                  songsterrSongId: s.songsterrSongId,
+                  payload: s.payload,
+                });
+                if (dup) continue;
+                newSongs.push(s);
+                currentSongs.push(s);
+              }
+
+              await saveLibraryBatch(newFolders, newSongs);
+              if (newFolders.length > 0) {
+                setFolders((prev) => [...prev, ...newFolders].sort((a, b) => a.createdAt - b.createdAt));
+              }
+              if (newSongs.length > 0) {
+                setLibrarySongs((prev) => {
+                  const next = [...newSongs, ...prev].sort((a, b) => b.createdAt - a.createdAt);
+                  librarySongsRef.current = next;
+                  return next;
+                });
+              }
+              setNotice(
+                `Sauvegarde restaurée : ${newFolders.length} nouveau(x) dossier(s), ${newSongs.length} nouveau(x) morceau(x).`
+              );
+            }}
+            batchReport={null}
+            onDismissBatchReport={() => undefined}
+          />
+          </div>
+        )}
+
+        {/* Surface de partition unique : toujours montée, seulement cachée (alphaTab n'est créé qu'une fois). */}
+        <div className={showScoreSurface ? 'mx-auto max-w-[1120px] space-y-4' : 'hidden'}>
+          {activeView === 'practice' && (
+            <>
+              <div className="pt-3">
+                <button type="button" className="btn btn-quiet -ml-2" onClick={leaveSong}>
+                  <ArrowLeft className="h-5 w-5" /> {songBack === 'parcours' ? 'Revenir à ma séance' : songBack === 'tools' ? 'S’entraîner' : 'Morceaux'}
+                </button>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h1 className="min-w-0 text-[24px] font-bold text-white">{scoreTitle}</h1>
+                  <div className="flex gap-2">
+                    {youtubeVideos.length > 0 && (
+                      <button type="button" className="btn btn-secondary" aria-pressed={showYoutube} onClick={() => setVideoOpen(!showYoutube)}><Youtube className="h-5 w-5" /> Vidéo</button>
                     )}
-                    {error && <p className="mt-2 text-xs text-red-400">{error}</p>}
+                    <button type="button" className="btn btn-secondary" aria-pressed={showFretboard} onClick={() => setShowFretboard((v) => !v)}>Manche</button>
                   </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    {/* Single source of truth for instrument visibility */}
-                    <div
-                      className="inline-flex items-center rounded-lg border border-[#2b253d] bg-[#161320] p-1"
-                      role="group"
-                      aria-label="Mode instrument"
-                    >
-                      {(
-                        [
-                          ['bass', 'Basse', tracks.some((t) => configs[t.index]?.role === 'bass')],
-                          ['guitar', 'Guitare', tracks.some((t) => configs[t.index]?.role === 'guitar')],
-                          ['drums', 'Batterie', tracks.some((t) => configs[t.index]?.role === 'drums')],
-                          ['all', 'Complet', tracks.length > 0],
-                        ] as const
-                      ).map(([modeKey, label, available]) => (
-                        <button
-                          key={modeKey}
-                          type="button"
-                          disabled={!available}
-                          onClick={() => handleChangePracticeMode(modeKey)}
-                          aria-pressed={practiceMode === modeKey}
-                          className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                            practiceMode === modeKey
-                              ? 'bg-[#663399] text-white font-semibold'
-                              : available
-                              ? 'text-[#b8b0cc] hover:text-white'
-                              : 'text-[#5c5375] cursor-not-allowed'
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const nextShow = !showYoutube;
-                        setShowYoutube(nextShow);
-                        setSynthMutedForYoutube(nextShow);
-                        if (apiRef.current) {
-                          if (nextShow) {
-                            apiRef.current.masterVolume = 0;
-                          } else {
-                            const restore =
-                              masterVolumeRef.current > 0.01
-                                ? masterVolumeRef.current
-                                : lastNonZeroVolumeRef.current || 0.9;
-                            apiRef.current.masterVolume = restore;
-                            apiRef.current.playbackSpeed = Math.max(
-                              0.25,
-                              Math.min(2, targetBpmRef.current / Math.max(1, baseTempoBpmRef.current))
-                            );
-                          }
-                        }
-                      }}
-                      aria-expanded={showYoutube}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                        showYoutube
-                          ? 'border-red-500/70 bg-red-600/90 text-white'
-                          : 'border-[#2b253d] bg-[#161320] text-[#ede9f5] hover:bg-[#1e1a2b]'
-                      }`}
-                      title="Ouvrir le lecteur vidéo YouTube synchronisé avec la partition"
-                    >
-                      <Youtube className="h-3.5 w-3.5 text-red-400" />
-                      Vidéo{youtubeVideos.length > 0 ? ` (${youtubeVideos.length})` : ''}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowTuner((v) => !v)}
-                      aria-expanded={showTuner}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                        showTuner
-                          ? 'border-[#8a4fd1] bg-[#663399] text-white'
-                          : 'border-[#2b253d] bg-[#161320] text-[#ede9f5] hover:bg-[#1e1a2b]'
-                      }`}
-                    >
-                      <Mic className="h-3.5 w-3.5 text-[#c9a7eb]" />
-                      Accordeur
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowMixer((v) => !v)}
-                      aria-expanded={showMixer}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                        showMixer
-                          ? 'border-[#8a4fd1] bg-[#663399] text-white'
-                          : 'border-[#2b253d] bg-[#161320] text-[#ede9f5] hover:bg-[#1e1a2b]'
-                      }`}
-                    >
-                      <SlidersHorizontal className="h-3.5 w-3.5" />
-                      Mixeur ({tracks.length})
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={exportingPdf || tracks.length === 0}
-                      onClick={() => void handleExportPdf()}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#2b253d] bg-[#161320] px-3 py-2 text-xs font-medium text-[#ede9f5] hover:bg-[#1e1a2b] disabled:opacity-40 whitespace-nowrap shrink-0"
-                      title="Exporter la partition affichée au format PDF"
-                    >
-                      {exportingPdf ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#c9a7eb]" />
-                      ) : (
-                        <FileDown className="h-3.5 w-3.5 text-[#c9a7eb]" />
-                      )}
-                      {exportingPdf ? 'Export…' : 'PDF'}
-                    </button>
-                  </div>
-                </section>
-
-                {/* Practice HUD (no duplicate BPM strip — single BPM lives in bottom transport) */}
-                <PracticeKaraokeHud
-                  focusTrack={focusTrack}
-                  focusRole={configs[focusTrackIndex]?.role}
-                  snapshot={snapshot}
-                  baseTempoBpm={baseTempoBpm}
-                  targetBpm={targetBpm}
-                  onTargetBpmChange={handleTargetBpmChange}
-                  metronomeOn={metronomeOn}
-                  onToggleMetronome={handleToggleMetronome}
-                  metronomeConfig={metronomeConfig}
-                  onUpdateMetronomeConfig={handleUpdateMetronomeConfig}
-                  onPreviewMetronomeClick={(kind) =>
-                    playMetronomeClick(metronomeConfigRef.current, kind ?? 'downbeat')
-                  }
-                  countInOn={countInOn}
-                  onToggleCountIn={handleToggleCountIn}
-                  isLooping={isLooping}
-                  hasRange={hasRange}
-                  onToggleLoop={handleToggleLoop}
-                  onLoopCurrentBar={handleLoopCurrentBar}
-                  onClearLoop={handleClearLoop}
-                  speedTrainer={speedTrainer}
-                  onToggleSpeedTrainer={handleToggleSpeedTrainer}
-                  onUpdateSpeedTrainer={handleUpdateSpeedTrainer}
-                  onResetSpeedTrainer={handleResetSpeedTrainer}
-                  showFretboard={showFretboard}
-                  onToggleFretboard={() => setShowFretboard((v) => !v)}
-                  liveMatchStatus={liveMatchStatus}
-                  onPreviewMidi={handlePreviewMidi}
-                />
-
-                <BassTunerStrip
-                  open={showTuner}
-                  expectedNote={
-                    snapshot.beat && !snapshot.beat.isRest ? snapshot.beat.notes[0] ?? null : null
-                  }
-                  isRest={Boolean(snapshot.beat?.isRest)}
-                  onClose={() => setShowTuner(false)}
-                  onLiveMatchChange={handleLiveMatchChange}
-                />
-
+                </div>
+              </div>
+                <div className="readable">
                 <YouTubeSyncPanel
                   open={showYoutube}
                   isOnline={isOnline}
@@ -3368,7 +3065,19 @@ export default function App() {
                   onSyncPointsChange={handleYoutubeSyncPointsChange}
                   onYouTubePlayStateChange={handleYouTubePlayStateChange}
                   onYouTubeMasterTick={handleYouTubeMasterTick}
-                  onYouTubeReadyChange={setYoutubeReadyStatus}
+                  onYouTubeReadyChange={(status) => {
+                    setYoutubeReadyStatus(status);
+                    // No playable video: give the tab its own sound back instead of playing silently
+                    if (status.error && synthMutedForYoutubeRef.current) {
+                      setSynthMutedForYoutube(false);
+                      if (apiRef.current) {
+                        apiRef.current.masterVolume =
+                          masterVolumeRef.current > 0.01
+                            ? masterVolumeRef.current
+                            : lastNonZeroVolumeRef.current || 0.9;
+                      }
+                    }
+                  }}
                   onControllerReady={(ctrl) => {
                     ytControllerRef.current = ctrl;
                   }}
@@ -3376,6 +3085,9 @@ export default function App() {
                     ytInitialSnapDoneRef.current = false;
                     ytSmoothedErrRef.current = 0;
                     setSelectedYoutubeVideoId(videoId);
+                    const savedOffset = librarySongsRef.current.find((s) => s.id === activeLibrarySongId)
+                      ?.youtubeOffsetByVideoId?.[videoId];
+                    setYoutubeOffsetSec(typeof savedOffset === 'number' ? savedOffset : 0);
                     setNotice(reason);
                   }}
                   onToggleMuteSynth={() => {
@@ -3398,564 +3110,29 @@ export default function App() {
                       }
                     }
                   }}
-                  onClose={() => {
-                    setShowYoutube(false);
-                    setSynthMutedForYoutube(false);
-                    if (apiRef.current) {
-                      const restore =
-                        masterVolumeRef.current > 0.01
-                          ? masterVolumeRef.current
-                          : lastNonZeroVolumeRef.current || 0.9;
-                      apiRef.current.masterVolume = restore;
-                      apiRef.current.playbackSpeed = Math.max(
-                        0.25,
-                        Math.min(2, targetBpmRef.current / Math.max(1, baseTempoBpmRef.current))
-                      );
-                    }
-                  }}
+                  onClose={() => setVideoOpen(false)}
                 />
-
-                <GalluTip
-                  compact
-                  pose={isPlaying ? 'play' : 'coach'}
-                  animation={isPlaying ? 'groove' : 'idle'}
-                  title={
-                    isPlaying
-                      ? `Gallu joue « ${scoreTitle} » avec toi`
-                      : 'Gallu · Prêt pour ce morceau ?'
-                  }
-                  message={
-                    youtubeVideos.length > 0 && !showYoutube
-                      ? `Ce morceau a ${youtubeVideos.length} vidéo(s) YouTube dispo : clique sur « Vidéo » pour jouer synchronisé avec l’original !`
-                      : isPlaying
-                      ? 'Garde les épaules relâchées et écoute la grosse caisse : la régularité vaut toujours mieux que la vitesse.'
-                      : 'Active le décompte ou ralentis à 75 % sur le passage dur, puis remonte par paliers de 5 BPM.'
-                  }
-                />
-              </>
-            )}
-
-            {/* Score canvas container (always in this exact DOM node — zero alphaTab detaches!) */}
-            <section
-              className={
-                showScoreSurface && showMixer
-                  ? 'grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start'
-                  : 'block'
-              }
-            >
-              <div className="overflow-hidden rounded-xl border border-[#2b253d] bg-[#161320]">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2b253d] px-4 py-2.5">
-                  <div className="flex items-center gap-2 text-xs text-[#c6bed8]">
-                    <Music2 className="h-4 w-4 text-[#c9a7eb]" />
-                    <span className="font-semibold text-white">
-                      {isExerciseMode
-                        ? 'Tablature interactive de l’exercice'
-                        : practiceMode === 'guitar'
-                        ? 'Tablature & Partition Guitare'
-                        : practiceMode === 'drums'
-                        ? 'Partition Batterie (5 lignes)'
-                        : practiceMode === 'all'
-                        ? 'Partition Complète'
-                        : 'Tablature & Partition Basse'}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    {!isExerciseMode && activeLibrarySongId && (() => {
-                      const activeSong = librarySongs.find((s) => s.id === activeLibrarySongId);
-                      if (!activeSong) return null;
-                      const profile = buildLearnerPlayabilityProfile(undefined, courseProgress);
-                      const play = computeSongPlayability(activeSong, profile);
-                      const tone = getPlayabilityTone(play.percentPlayable);
-                      return (
-                        <button
-                          type="button"
-                          onClick={() => setShowPlayabilityDetail((v) => !v)}
-                          aria-expanded={showPlayabilityDetail}
-                          className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold tabular-nums transition-colors hover:brightness-110 ${tone.badgeCls}`}
-                          title={play.basisLabel}
-                        >
-                          <span>{play.percentPlayable}% jouable</span>
-                          <span className="h-1.5 w-10 overflow-hidden rounded-full bg-black/40">
-                            <span
-                              className={`block h-full ${tone.barCls}`}
-                              style={{ width: `${play.percentPlayable}%` }}
-                            />
-                          </span>
-                        </button>
-                      );
-                    })()}
-                    {isExerciseMode && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={handleToggleMetronome}
-                          aria-pressed={metronomeOn}
-                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
-                            metronomeOn
-                              ? 'border-[#8a4fd1] bg-[#663399]/30 text-[#e3d1f7]'
-                              : 'border-[#2b253d] bg-[#0d0b12]/70 text-[#a39bb8] hover:text-white'
-                          }`}
-                        >
-                          <Volume2 className="h-3 w-3" />
-                          Clic
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleToggleCountIn}
-                          aria-pressed={countInOn}
-                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
-                            countInOn
-                              ? 'border-[#8a4fd1] bg-[#663399]/30 text-[#e3d1f7]'
-                              : 'border-[#2b253d] bg-[#0d0b12]/70 text-[#a39bb8] hover:text-white'
-                          }`}
-                        >
-                          <Timer className="h-3 w-3" />
-                          Décompte
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleToggleLoop}
-                          aria-pressed={isLooping}
-                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
-                            isLooping
-                              ? 'border-[#8a4fd1] bg-[#663399]/30 text-[#e3d1f7]'
-                              : 'border-[#2b253d] bg-[#0d0b12]/70 text-[#a39bb8] hover:text-white'
-                          }`}
-                          title="Répéter ces mesures en boucle pour s’entraîner"
-                        >
-                          <Repeat className="h-3 w-3" />
-                          Boucle
-                        </button>
-                        {tracks.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => setShowMixer((v) => !v)}
-                            aria-pressed={showMixer}
-                            className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
-                              showMixer
-                                ? 'border-[#e3c28d]/70 bg-[#e3c28d]/20 text-[#f3dec0]'
-                                : 'border-[#2b253d] bg-[#0d0b12]/70 text-[#e3c28d] hover:text-white'
-                            }`}
-                            title="Activer ou couper les autres instruments (batterie, guitare, claviers, chant)"
-                          >
-                            <SlidersHorizontal className="h-3 w-3" />
-                            Instruments ({tracks.length})
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setShowTuner((v) => !v)}
-                          aria-pressed={showTuner}
-                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
-                            showTuner
-                              ? 'border-[#8a4fd1] bg-[#663399]/30 text-[#e3d1f7]'
-                              : 'border-[#2b253d] bg-[#0d0b12]/70 text-[#a39bb8] hover:text-white'
-                          }`}
-                        >
-                          <Mic className="h-3 w-3" />
-                          Accordeur
-                        </button>
-                      </>
-                    )}
-
-                    {hasLyrics && (
-                      <button
-                        type="button"
-                        onClick={handleToggleLyrics}
-                        aria-pressed={showLyrics}
-                        className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
-                          showLyrics
-                            ? 'border-sky-500/60 bg-sky-500/20 text-sky-100'
-                            : 'border-[#2b253d] bg-[#0d0b12]/70 text-[#a39bb8] hover:text-white'
-                        }`}
-                        title="Afficher ou masquer les paroles synchronisées"
-                      >
-                        Paroles
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={handleToggleScoreTheme}
-                      aria-pressed={scoreTheme === 'dark'}
-                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
-                        scoreTheme === 'dark'
-                          ? 'border-[#8a4fd1]/70 bg-[#663399]/30 text-[#ede9f5]'
-                          : 'border-[#2b253d] bg-[#0d0b12]/70 text-[#a39bb8] hover:text-white'
-                      }`}
-                      title="Basculer la partition entre mode clair et mode sombre"
-                    >
-                      {scoreTheme === 'dark' ? (
-                        <Sun className="h-3 w-3 text-amber-300" />
-                      ) : (
-                        <Moon className="h-3 w-3 text-[#c9a7eb]" />
-                      )}
-                      {scoreTheme === 'dark' ? 'Clair' : 'Sombre'}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleToggleScoreStaffMode}
-                      aria-pressed={scoreStaffMode === 'tab'}
-                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                        scoreStaffMode === 'tab'
-                          ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-100'
-                          : 'border-[#2b253d] bg-[#0d0b12]/70 text-[#a39bb8] hover:text-white'
-                      }`}
-                      title="Afficher uniquement la tablature épurée façon Songsterr ou Tablature + Solfège"
-                    >
-                      {scoreStaffMode === 'tab' ? 'TAB' : 'TAB + Solf.'}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleToggleTabRhythm}
-                      aria-pressed={showTabRhythm}
-                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                        showTabRhythm
-                          ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-100'
-                          : 'border-[#2b253d] bg-[#0d0b12]/70 text-[#a39bb8] hover:text-white'
-                      }`}
-                      title="Afficher ou masquer le rythme (hampes, croches et ligatures) sur la tablature"
-                    >
-                      {showTabRhythm ? 'Rythme TAB' : 'Sans rythme'}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setOpenStringPanelOpen((v) => !v)}
-                      aria-pressed={openStringPanelOpen || Boolean(activeOpenStringLabel)}
-                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
-                        openStringPanelOpen || activeOpenStringLabel
-                          ? 'border-emerald-500/60 bg-emerald-500/20 text-emerald-100'
-                          : 'border-[#2b253d] bg-[#0d0b12]/70 text-emerald-300 hover:border-emerald-500/40 hover:text-white'
-                      }`}
-                      title="Exercices sur cordes à vide (Mi, La, Ré, Sol) valables pour toute l’application"
-                    >
-                      Cordes à vide
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setRhythmComposerOpen((v) => !v)}
-                      aria-pressed={rhythmComposerOpen}
-                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                        rhythmComposerOpen
-                          ? 'border-indigo-400/70 bg-indigo-500/20 text-indigo-100'
-                          : 'border-[#2b253d] bg-[#0d0b12]/70 text-indigo-200 hover:border-indigo-400/50 hover:text-white'
-                      }`}
-                      title="Ouvrir le compositeur de rythme pour écrire ou extraire des mesures du morceau avec métronome"
-                    >
-                      Écrire rythme
-                    </button>
-
-                    <div
-                      className="flex items-center gap-0.5 rounded-md border border-[#2b253d] bg-[#0d0b12]/70 p-0.5 text-[10px]"
-                      title="Largeur des mesures pour lire facilement les rythmes (ex. 2 doubles-croches + croche)"
-                    >
-                      {[
-                        { id: 'wide' as const, label: '2 m. larges' },
-                        { id: 'normal' as const, label: '4 m.' },
-                        { id: 'auto' as const, label: 'Auto' },
-                      ].map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => handleMeasureSpacingChange(opt.id)}
-                          className={`rounded px-1.5 py-0.5 font-medium transition-colors whitespace-nowrap ${
-                            measureSpacingMode === opt.id
-                              ? 'bg-[#663399] text-white'
-                              : 'text-[#8f86a8] hover:text-white'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="flex items-center gap-1 rounded-md border border-[#2b253d] bg-[#0d0b12]/70 p-0.5 font-mono text-[11px]">
-                      {[0.85, 1, 1.25].map((z) => (
-                        <button
-                          key={z}
-                          type="button"
-                          onClick={() => handleScoreZoomChange(z)}
-                          className={`rounded px-2 py-0.5 tabular-nums transition-colors ${
-                            scoreZoom === z
-                              ? 'bg-[#663399] text-white font-semibold'
-                              : 'text-[#8f86a8] hover:text-white'
-                          }`}
-                          title={`Zoom partition ${Math.round(z * 100)}%`}
-                        >
-                          {Math.round(z * 100)}%
-                        </button>
-                      ))}
-                    </div>
-                  </div>
                 </div>
+            </>
+          )}
+          {showTuner && (
+            <BassTunerStrip open={showTuner} expectedNote={snapshot.beat && !snapshot.beat.isRest ? snapshot.beat.notes[0] ?? null : null} isRest={Boolean(snapshot.beat?.isRest)} onClose={() => setShowTuner(false)} onLiveMatchChange={handleLiveMatchChange} />
+          )}
 
-                {/* Inline Interactive Rhythm Composer Panel */}
-                {rhythmComposerOpen && (
-                  <div className="border-b border-indigo-500/30 bg-[#0d0b17] p-3">
-                    <RhythmComposerLab
-                      defaultOpen
-                      currentSongTitle={scoreRef.current?.title || scoreTitle}
-                      currentSongTotalBars={scoreRef.current?.masterBars?.length ?? 0}
-                      onExtractCurrentSongBars={handleExtractCurrentSongBars}
-                      onLaunchExercise={(ctx, initialBpm) => {
-                        setRhythmComposerOpen(false);
-                        void handleOpenCourseExercise(ctx, initialBpm);
-                      }}
-                    />
-                  </div>
-                )}
-
-                {/* Global Open-String Practice Strip (usable on ANY song or exercise) */}
-                {(openStringPanelOpen || activeOpenStringLabel) && (
-                  <div className="flex flex-col gap-2.5 border-b border-emerald-500/30 bg-[#0d1917] px-4 py-3 text-[11px]">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-emerald-200">
-                          Cordes à vide universelles :
-                        </span>
-                        <div className="inline-flex rounded-md border border-emerald-500/35 bg-[#0a1211] p-0.5">
-                          {OPEN_STRING_OPTIONS.map((opt) => (
-                            <button
-                              key={opt.stringNum}
-                              type="button"
-                              onClick={() => setGlobalOpenStringNum(opt.stringNum)}
-                              className={`rounded px-2 py-0.5 font-semibold transition-colors ${
-                                globalOpenStringNum === opt.stringNum
-                                  ? 'bg-emerald-600 text-white'
-                                  : 'text-emerald-200/80 hover:text-white'
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
-                          ))}
-                        </div>
-                        {tracks.length > 0 && !activeOpenStringLabel && (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => handleConvertCurrentSongToOpenString(undefined, false)}
-                              className="rounded-md border border-sky-500/45 bg-sky-500/15 px-2.5 py-1 font-semibold text-sky-200 hover:bg-sky-500/25"
-                              title="Extrait 8 mesures à partir de la mesure courante sur la corde à vide choisie"
-                            >
-                              8 mesures à vide
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleConvertCurrentSongToOpenString(undefined, true)}
-                              className="rounded-md border border-emerald-400/50 bg-emerald-500/15 px-2.5 py-1 font-semibold text-emerald-100 hover:bg-emerald-500/25"
-                              title="Convertit tout le morceau (rythmes, silences, signatures) sur la corde à vide choisie"
-                            >
-                              Morceau entier à vide
-                            </button>
-                          </div>
-                        )}
-                        {activeOpenStringLabel && (
-                          <button
-                            type="button"
-                            onClick={handleRestoreSongFromOpenString}
-                            className="rounded-md border border-amber-500/45 bg-amber-500/15 px-2.5 py-1 font-semibold text-amber-200 hover:bg-amber-500/25"
-                          >
-                            Revenir au morceau
-                          </button>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setOpenStringPanelOpen(false)}
-                        className="text-[10px] text-emerald-200/70 hover:text-white"
-                      >
-                        Masquer
-                      </button>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {GLOBAL_OPEN_STRING_DRILLS.map((drill) => (
-                        <button
-                          key={drill.id}
-                          type="button"
-                          onClick={() => handleStartGlobalOpenStringDrill(drill.id)}
-                          className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-[#10211f] px-2.5 py-1 font-medium text-emerald-100 hover:border-emerald-400 hover:bg-emerald-500/25"
-                          title={`${drill.rhythmFormula} — ${drill.counting}`}
-                        >
-                          <Play className="h-2.5 w-2.5" />
-                          {drill.shortLabel}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {!isExerciseMode && showPlayabilityDetail && activeLibrarySongId && (() => {
-                  const activeSong = librarySongs.find((s) => s.id === activeLibrarySongId);
-                  if (!activeSong) return null;
-                  const profile = buildLearnerPlayabilityProfile(undefined, courseProgress);
-                  const play = computeSongPlayability(activeSong, profile);
-                  const tone = getPlayabilityTone(play.percentPlayable);
-                  const bd = play.breakdown;
-                  return (
-                    <div className="space-y-2 border-b border-[#2b253d] bg-[#12101a] px-4 py-2.5 text-[11px] text-[#c6bed8]">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                          <span className={`font-semibold tabular-nums ${tone.textCls}`}>
-                            {play.percentPlayable}% jouable
-                          </span>
-                          {play.isExactFromScore && (
-                            <span className="font-mono text-[10px] text-[#cfc6e6]">
-                              {play.playableBars} jouables · {play.partialBars} partielles · {play.hardBars} difficiles
-                            </span>
-                          )}
-                          {play.blockers.length > 0 && (
-                            <span className="text-amber-200/90">
-                              Freins : {play.blockers.map((b) => `${b.label}${b.barCount ? ` (${b.barCount} m.)` : ''}`).join(' · ')}
-                            </span>
-                          )}
-                        </div>
-                        {play.bestPlayableRange && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const api = apiRef.current;
-                              const score = scoreRef.current;
-                              if (!api || !score) return;
-                              const idx = Math.max(0, Math.min(score.masterBars.length - 1, play.bestPlayableRange!.startBar - 1));
-                              const mb = score.masterBars[idx];
-                              if (mb) {
-                                api.tickPosition = mb.start;
-                              }
-                            }}
-                            className="rounded border border-[#8a4fd1]/50 bg-[#663399]/25 px-2 py-0.5 text-[10px] font-semibold text-[#e3d1f7] hover:bg-[#663399] hover:text-white"
-                          >
-                            Aller à la zone facile (m.{play.bestPlayableRange.startBar}–{play.bestPlayableRange.endBar})
-                          </button>
-                        )}
-                      </div>
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 text-[10px]">
-                        <div className="rounded border border-[#2b253d] bg-[#0d0b12]/80 px-2.5 py-1.5">
-                          <div className="flex justify-between font-medium">
-                            <span>Difficulté (35%)</span>
-                            <span className="font-mono text-white">{bd.difficultyScore}%</span>
-                          </div>
-                          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                            <div className="h-full bg-[#8a4fd1]" style={{ width: `${bd.difficultyScore}%` }} />
-                          </div>
-                        </div>
-                        <div className="rounded border border-[#2b253d] bg-[#0d0b12]/80 px-2.5 py-1.5">
-                          <div className="flex justify-between font-medium">
-                            <span>Tempo (30%) · {bd.effectiveSongBpm}/{bd.comfortableBpm} BPM</span>
-                            <span className="font-mono text-white">{bd.tempoScore}%</span>
-                          </div>
-                          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                            <div className="h-full bg-sky-400" style={{ width: `${bd.tempoScore}%` }} />
-                          </div>
-                        </div>
-                        <div className="rounded border border-[#2b253d] bg-[#0d0b12]/80 px-2.5 py-1.5">
-                          <div className="flex justify-between font-medium">
-                            <span>Techniques & Gammes (35%) · {bd.scalesMasteredCount} g.</span>
-                            <span className="font-mono text-white">{bd.techniquesScore}%</span>
-                          </div>
-                          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                            <div className="h-full bg-emerald-400" style={{ width: `${bd.techniquesScore}%` }} />
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                {isExerciseMode && tracks.length > 1 && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2b253d] bg-[#12101a] px-4 py-2 text-[11px]">
-                    <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                      <span className="mr-1 font-medium text-[#a39bb8] whitespace-nowrap">
-                        Instruments :
-                      </span>
-                      {tracks.map((tr) => {
-                        const cfg = configs[tr.index];
-                        const isMuted = Boolean(cfg?.muted);
-                        const roleLabel =
-                          cfg?.role === 'bass'
-                            ? 'Basse'
-                            : cfg?.role === 'drums'
-                            ? 'Batterie'
-                            : cfg?.role === 'guitar'
-                            ? 'Guitare'
-                            : tr.name?.trim() || `Piste ${tr.index + 1}`;
-                        const shortName =
-                          roleLabel.length > 18 ? `${roleLabel.slice(0, 17)}…` : roleLabel;
-                        return (
-                          <button
-                            key={tr.index}
-                            type="button"
-                            onClick={() =>
-                              handleUpdateTrackConfig(tr.index, { muted: !isMuted, solo: false }, false)
-                            }
-                            aria-pressed={!isMuted}
-                            title={
-                              isMuted
-                                ? `Activer ${tr.name || roleLabel} dans l’audio`
-                                : `Couper ${tr.name || roleLabel}`
-                            }
-                            className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-medium transition-colors whitespace-nowrap ${
-                              !isMuted
-                                ? cfg?.role === 'bass'
-                                  ? 'border-[#8a4fd1] bg-[#663399]/35 text-white'
-                                  : 'border-[#3e3459] bg-[#1e1a2b] text-[#e3d1f7]'
-                                : 'border-[#252035] bg-transparent text-[#6f6687] line-through hover:text-[#b8b0cc]'
-                            }`}
-                          >
-                            {!isMuted ? (
-                              <Volume2 className="h-3 w-3 shrink-0" />
-                            ) : (
-                              <VolumeX className="h-3 w-3 shrink-0" />
-                            )}
-                            <span>{shortName}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleApplyBandMixPreset('bass_only')}
-                        className="rounded border border-[#2b253d] bg-[#161320] px-2 py-1 text-[10px] font-medium text-[#c6bed8] hover:text-white whitespace-nowrap"
-                      >
-                        Basse seule
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleApplyBandMixPreset('bass_drums')}
-                        className="rounded border border-sky-500/40 bg-sky-500/10 px-2 py-1 text-[10px] font-medium text-sky-200 hover:bg-sky-500/25 hover:text-white whitespace-nowrap"
-                      >
-                        Basse + Batt.
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleApplyBandMixPreset('full_band')}
-                        className="rounded border border-[#8a4fd1]/50 bg-[#663399]/20 px-2 py-1 text-[10px] font-semibold text-[#e3d1f7] hover:bg-[#663399] hover:text-white whitespace-nowrap"
-                      >
-                        Tout le groupe
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {isExerciseMode && showTuner && (
-                  <div className="border-b border-[#2b253d] bg-[#0d0b12] p-3">
-                    <BassTunerStrip
-                      open={showTuner}
-                      expectedNote={
-                        snapshot.beat && !snapshot.beat.isRest ? snapshot.beat.notes[0] ?? null : null
-                      }
-                      isRest={Boolean(snapshot.beat?.isRest)}
-                      onClose={() => setShowTuner(false)}
-                      onLiveMatchChange={handleLiveMatchChange}
-                    />
-                  </div>
-                )}
+          <section aria-label="Partition" className="overflow-hidden rounded-[14px] bg-surface">
+            {isExerciseMode && activeExercise && (
+              <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+                <button type="button" className="btn btn-primary min-w-32" onClick={handleTogglePlayPause} disabled={playDisabled}>{playIcon} {playLabel}</button>
+                <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Vitesse en battements par minute">
+                  <span className="mx-1 text-base text-muted">Vitesse</span>
+                  {activeExercise.paliers.map((bpm) => (
+                    <button key={bpm} type="button" aria-pressed={targetBpm === bpm} onClick={() => handleTargetBpmChange(bpm)} className={`min-h-11 min-w-12 rounded-lg px-2 text-base tabular-nums ${targetBpm === bpm ? 'bg-raised font-semibold text-white ring-1 ring-accent-ink' : 'text-muted hover:text-white'}`}>{bpm}</button>
+                  ))}
+                </div>
+                <button type="button" className="btn btn-secondary" aria-pressed={metronomeOn} onClick={handleToggleMetronome}>Métronome</button>
+                <button type="button" className="btn btn-quiet ml-auto" onClick={() => setSettingsOpen(true)} aria-label="Réglages"><SlidersHorizontal className="h-5 w-5" /></button>
+              </div>
+            )}
 
                 {showLyrics && hasLyrics && lyricPhrases.length > 0 && (
                   <LiveLyricsBar
@@ -3978,18 +3155,11 @@ export default function App() {
                   />
                 )}
 
-                <div
-                  ref={scoreHostRef}
-                  className={`relative isolate z-0 overflow-auto p-3 transition-colors ${
-                    scoreTheme === 'dark'
-                      ? 'bg-[#18181b] text-[#f0f0f4]'
-                      : 'bg-[#faf9fc] text-[#14111b]'
-                  } ${
-                    isExerciseMode
-                      ? 'h-[62vh] min-h-[380px] max-h-[720px]'
-                      : 'h-[60vh] min-h-[440px] max-h-[820px]'
-                  }`}
-                >
+            <div className="relative">
+              <div
+                ref={scoreHostRef}
+                className={`relative isolate z-0 overflow-auto p-3 ${scoreTheme === 'dark' ? 'bg-[#18181b] text-[#f0f0f4]' : 'bg-[#faf9fc] text-[#14111b]'} ${isExerciseMode ? 'h-[calc(100dvh-24rem)] min-h-[300px]' : showFretboard ? 'h-[calc(100dvh-46rem)] min-h-[250px]' : 'h-[calc(100dvh-24rem)] min-h-[300px]'}`}
+              >
                   <div className="relative">
                     <div ref={alphaTabHostRef} className="at-wrap" data-score-theme={scoreTheme} />
                     {showLyrics && hasLyrics && effectiveLyricCues.length > 0 && lyricsSystems.length > 0 && (
@@ -4016,88 +3186,22 @@ export default function App() {
                       />
                     )}
                   </div>
-                  {!activeLibrarySongId && !isExerciseMode && !activeOpenStringLabel && !loadingSongLabel && (
-                    <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-[#120f1b] px-6 text-center text-[#d6cfe6]">
-                      <GalluAvatar size="lg" pose="coach" />
-                      <div className="max-w-md space-y-1.5">
-                        <h3 className="font-['Outfit'] text-lg font-bold text-white">
-                          Bibliothèque vierge prête pour vos nouveaux fichiers
-                        </h3>
-                        <p className="text-xs leading-relaxed text-[#a39bb8]">
-                          Cliquez sur <span className="font-semibold text-white">Importer</span> en haut à droite pour ajouter un morceau Songsterr (.har / .json) ou une partition locale (.gp, .musicxml, .atx), ouvrez le Parcours (théorie &amp; gammes), ou lancez un exercice sur cordes à vide.
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap items-center justify-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setActiveView('parcours')}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#8a4fd1]/50 bg-[#663399]/20 px-3.5 py-2 text-xs font-semibold text-[#e3d1f7] hover:bg-[#663399]/35"
-                        >
-                          Ouvrir le Parcours &amp; Gammes
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOpenStringPanelOpen(true);
-                            handleStartGlobalOpenStringDrill('open-two-sixteenths-eighth', 4);
-                          }}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/45 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25"
-                        >
-                          <Play className="h-3.5 w-3.5" />
-                          Cordes à vide (2 doubles + croche)
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                  {loadingSongLabel && (
-                    <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-[#161320]/90 backdrop-blur-[2px]">
-                      <GalluAvatar size="lg" pose="play" />
-                      <div className="flex items-center gap-2 text-sm font-semibold text-white">
-                        <Loader2 className="h-4 w-4 animate-spin text-[#c9a7eb]" />
-                        Chargement de {loadingSongLabel}…
-                      </div>
-                    </div>
-                  )}
-                  {countingIn && (
-                    <div
-                      className="pointer-events-auto absolute inset-0 z-20 flex items-center justify-center bg-[#120e1c]/70 backdrop-blur-[2px]"
-                      role="status"
-                      aria-live="polite"
-                    >
-                      <div className="flex flex-col items-center gap-3 rounded-2xl border border-[#4a3f66] bg-[#161320]/95 px-8 py-6 text-center shadow-2xl">
-                        <GalluAvatar size="lg" pose="play" />
-                        <div className="text-xs font-medium text-[#c9a7eb]">
-                          Décompte · {targetBpm} BPM
-                        </div>
-                        <div className="font-['Outfit'] text-6xl font-bold leading-none text-white tabular-nums">
-                          {Math.max(1, Math.min(snapshot.beatsPerBar || 4, snapshot.beatInBar + 1))}
-                        </div>
-                        <div className="flex items-center gap-2 pt-1">
-                          {Array.from({ length: Math.max(1, snapshot.beatsPerBar || 4) }).map(
-                            (_, bi) => (
-                              <span
-                                key={bi}
-                                className={`h-2.5 w-8 rounded-full transition-colors ${
-                                  bi <= snapshot.beatInBar ? 'bg-[#8a4fd1]' : 'bg-[#2b253d]'
-                                }`}
-                              />
-                            )
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={cancelActiveCountIn}
-                          className="mt-1 rounded-lg border border-[#3a3154] px-3 py-1 text-[11px] font-medium text-[#cfc8df] hover:bg-[#1e1a2b] hover:text-white"
-                        >
-                          Annuler
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
               </div>
-
-              {showScoreSurface && showMixer && (
+              {loadingSongLabel && (
+                <p role="status" className="absolute inset-0 z-30 flex items-center justify-center gap-2 bg-surface text-base text-white">
+                  <Loader2 className="h-5 w-5 animate-spin" /> Ouverture de {loadingSongLabel}…
+                </p>
+              )}
+              {countingIn && (
+                <button type="button" onClick={cancelActiveCountIn} className="absolute inset-0 z-20 flex h-full w-full flex-col items-center justify-center bg-black/60 text-white">
+                  <span role="status" className="font-['Outfit'] text-[72px] font-bold leading-none tabular-nums">{Math.max(1, Math.min(snapshot.beatsPerBar || 4, snapshot.beatInBar + 1))}</span>
+                  <span className="mt-3 text-base">Prépare-toi. Clique pour annuler.</span>
+                </button>
+              )}
+            </div>
+          </section>
+          {activeView === 'practice' && showFretboard && fretboard}
+          {showMixer && (
                 <TrackMixerPanel
                   tracks={tracks}
                   configs={configs}
@@ -4112,538 +3216,94 @@ export default function App() {
                   onUpdateTrackConfig={handleUpdateTrackConfig}
                   onClose={() => setShowMixer(false)}
                 />
-              )}
-            </section>
-          </div>
+          )}
         </div>
-
-        {/* View 2: Persistent Folder / Style / Artist Library Browser */}
-        {activeView === 'library' && (
-          <LibraryBrowserView
-            folders={folders}
-            songs={librarySongs}
-            activeLibrarySongId={activeLibrarySongId}
-            onPlaySong={(song) => void playLibrarySong(song)}
-            onCreateFolder={async (name) => {
-              const folder: LibraryFolder = {
-                id: `folder-${Date.now()}`,
-                name,
-                createdAt: Date.now(),
-              };
-              await saveLibraryFolder(folder);
-              setFolders((prev) => [...prev, folder]);
-            }}
-            onDeleteFolder={async (folderId) => {
-              await deleteLibraryFolder(folderId);
-              setFolders((prev) => prev.filter((f) => f.id !== folderId));
-            }}
-            onToggleFavorite={async (songId) => {
-              const target = librarySongs.find((s) => s.id === songId);
-              if (!target) return;
-              const updated: LibrarySong = { ...target, favorite: !target.favorite };
-              await saveLibrarySong(updated);
-              setLibrarySongs((prev) => prev.map((s) => (s.id === songId ? updated : s)));
-            }}
-            onUpdateSongMeta={async (songId, patch) => {
-              const target = librarySongs.find((s) => s.id === songId);
-              if (!target) return;
-              const updated: LibrarySong = { ...target, ...patch };
-              await saveLibrarySong(updated);
-              setLibrarySongs((prev) => prev.map((s) => (s.id === songId ? updated : s)));
-            }}
-            onDeleteSong={async (songId) => {
-              const target = librarySongsRef.current.find((s) => s.id === songId);
-              if (!target) return;
-              const trashed: LibrarySong = { ...target, deletedAt: Date.now() };
-              await saveLibrarySong(trashed);
-              setLibrarySongs((prev) => {
-                const next = prev.map((s) => (s.id === songId ? trashed : s));
-                librarySongsRef.current = next;
-                return next;
-              });
-              if (activeLibrarySongId === songId) {
-                setActiveLibrarySongId(null);
-              }
-              setNotice(`« ${target.title} » déplacé dans la corbeille.`);
-            }}
-            onRestoreSong={async (songId) => {
-              const target = librarySongsRef.current.find((s) => s.id === songId);
-              if (!target) return;
-              const restored: LibrarySong = { ...target, deletedAt: undefined };
-              await saveLibrarySong(restored);
-              setLibrarySongs((prev) => {
-                const next = prev.map((s) => (s.id === songId ? restored : s));
-                librarySongsRef.current = next;
-                return next;
-              });
-              setNotice(`« ${target.title} » restauré dans la bibliothèque.`);
-            }}
-            onPermanentDeleteSong={async (songId) => {
-              await deleteLibrarySong(songId);
-              setLibrarySongs((prev) => {
-                const next = prev.filter((s) => s.id !== songId);
-                librarySongsRef.current = next;
-                return next;
-              });
-            }}
-            onEmptyTrash={async () => {
-              const ids = librarySongsRef.current.filter((s) => s.deletedAt).map((s) => s.id);
-              await deleteLibrarySongsBatch(ids);
-              setLibrarySongs((prev) => {
-                const next = prev.filter((s) => !s.deletedAt);
-                librarySongsRef.current = next;
-                return next;
-              });
-            }}
-            onImportBackupJson={async (rawText) => {
-              const backup = parseLibraryBackupJson(rawText);
-              const existingFolderIds = new Set(folders.map((f) => f.id));
-              const newFolders = backup.folders.filter((f) => !existingFolderIds.has(f.id));
-
-              const currentSongs = [...librarySongsRef.current];
-              const newSongs: LibrarySong[] = [];
-              for (const s of backup.songs) {
-                if (currentSongs.some((ex) => ex.id === s.id)) continue;
-                const dup = findDuplicateSong(currentSongs, {
-                  title: s.title,
-                  artist: s.artist,
-                  songsterrSongId: s.songsterrSongId,
-                  payload: s.payload,
-                });
-                if (dup) continue;
-                newSongs.push(s);
-                currentSongs.push(s);
-              }
-
-              await saveLibraryBatch(newFolders, newSongs);
-              if (newFolders.length > 0) {
-                setFolders((prev) => [...prev, ...newFolders].sort((a, b) => a.createdAt - b.createdAt));
-              }
-              if (newSongs.length > 0) {
-                setLibrarySongs((prev) => {
-                  const next = [...newSongs, ...prev].sort((a, b) => b.createdAt - a.createdAt);
-                  librarySongsRef.current = next;
-                  return next;
-                });
-              }
-              setNotice(
-                `Sauvegarde restaurée : ${newFolders.length} nouveau(x) dossier(s), ${newSongs.length} nouveau(x) morceau(x).`
-              );
-            }}
-            batchReport={batchReport}
-            onDismissBatchReport={() => setBatchReport(null)}
-          />
-        )}
       </main>
 
-      {/* Redesigned Studio Bottom Transport Dock */}
-      {showScoreSurface && (
-        <footer className="fixed inset-x-0 bottom-0 z-40 border-t border-[#2b253d] bg-[#12101a]/95 backdrop-blur-xl shadow-[0_-10px_32px_rgba(0,0,0,0.48)]">
-          {/* Interactive top scrub/progress bar */}
-          <div
-            role="slider"
-            tabIndex={0}
-            aria-label="Position de lecture"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={
-              snapshot.endMs > 0
-                ? Math.min(100, Math.round((snapshot.currentMs / snapshot.endMs) * 100))
-                : snapshot.totalBars > 0
-                ? Math.min(100, Math.round((snapshot.barIndex / Math.max(1, snapshot.totalBars)) * 100))
-                : 0
-            }
-            onClick={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              if (rect.width <= 0) return;
-              handleSeekByRatio((e.clientX - rect.left) / rect.width);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowRight') {
-                handleSeekByRatio(
-                  (snapshot.endMs > 0 ? snapshot.currentMs / snapshot.endMs : snapshot.barIndex / Math.max(1, snapshot.totalBars)) + 0.05
-                );
-              } else if (e.key === 'ArrowLeft') {
-                handleSeekByRatio(
-                  (snapshot.endMs > 0 ? snapshot.currentMs / snapshot.endMs : snapshot.barIndex / Math.max(1, snapshot.totalBars)) - 0.05
-                );
-              }
-            }}
-            className="group relative h-1.5 w-full cursor-pointer bg-[#201b2f] transition-[height] hover:h-2 focus-visible:outline-none"
-            title="Cliquez pour déplacer la lecture dans le morceau"
-          >
-            <div
-              className="h-full bg-gradient-to-r from-[#663399] via-[#8a4fd1] to-[#c9a7eb] transition-[width] duration-150"
-              style={{
-                width: `${
-                  snapshot.endMs > 0
-                    ? Math.max(0, Math.min(100, (snapshot.currentMs / snapshot.endMs) * 100))
-                    : snapshot.totalBars > 0
-                    ? Math.max(0, Math.min(100, (snapshot.barIndex / Math.max(1, snapshot.totalBars)) * 100))
-                    : 0
-                }%`,
-              }}
-            />
-          </div>
-
-          <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-4 px-5 py-2.5">
-            {/* Left zone: Transport cluster + crisp tabular readouts */}
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={handleJumpToStart}
-                  disabled={!playerReady || tracks.length === 0}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-[#b8b0cc] transition-colors hover:bg-[#1e1a2b] hover:text-white disabled:opacity-35"
-                  title={isLooping && hasRange ? 'Revenir au début de la boucle' : 'Revenir au début'}
-                  aria-label="Revenir au début"
-                >
-                  <SkipBack className="h-4 w-4" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    cancelActiveCountIn();
-                    lastMetronomeSlotRef.current = null;
-                    apiRef.current?.stop();
-                    setIsPlaying(false);
-                  }}
-                  disabled={!playerReady || !soundFontReady || tracks.length === 0}
-                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[#2b253d] bg-[#1a1626] text-[#ede9f5] transition-colors hover:bg-[#272138] disabled:opacity-40"
-                  title="Arrêter et revenir au début"
-                  aria-label="Stop"
-                >
-                  <Square className="h-3.5 w-3.5 fill-current" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleTogglePlayPause}
-                  disabled={!playerReady || !soundFontReady || youtubeBlockingPlay || tracks.length === 0}
-                  className={`flex h-11 w-11 items-center justify-center rounded-full bg-[#663399] text-white transition-all hover:bg-[#7b42b5] disabled:opacity-40 ${
-                    isPlaying ? 'ring-2 ring-[#c9a7eb]/45 ring-offset-2 ring-offset-[#12101a]' : ''
-                  }`}
-                  title={
-                    youtubeBlockingPlay
-                      ? 'Chargement de la vidéo en cours…'
-                      : countingIn
-                      ? 'Annuler le décompte'
-                      : isPlaying
-                      ? 'Pause'
-                      : 'Lecture'
-                  }
-                  aria-label={
-                    youtubeBlockingPlay
-                      ? 'Chargement de la vidéo en cours'
-                      : countingIn
-                      ? 'Annuler le décompte'
-                      : isPlaying
-                      ? 'Pause'
-                      : 'Lecture'
-                  }
-                >
-                  {!soundFontReady || !playerReady || youtubeBlockingPlay ? (
-                    <Loader2 className="h-5 w-5 animate-spin" />
-                  ) : isPlaying || countingIn ? (
-                    <Pause className="h-5 w-5 fill-current" />
-                  ) : (
-                    <Play className="h-5 w-5 fill-current ml-0.5" />
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleToggleLoop}
-                  aria-pressed={isLooping}
-                  disabled={!playerReady || tracks.length === 0}
-                  className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors disabled:opacity-35 ${
-                    isLooping
-                      ? 'bg-[#663399]/35 text-[#e3d1f7] hover:bg-[#663399]/50'
-                      : 'text-[#8f86a8] hover:bg-[#1e1a2b] hover:text-white'
-                  }`}
-                  title={isLooping ? 'Désactiver la boucle' : 'Répéter en boucle'}
-                  aria-label={isLooping ? 'Désactiver la boucle' : 'Répéter en boucle'}
-                >
-                  <Repeat className="h-4 w-4" />
-                </button>
-              </div>
-
-              <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-[#2b253d] text-xs text-[#a39bb8] whitespace-nowrap">
-                <span className="font-mono text-white tabular-nums">
-                  {formatTransportTime(snapshot.currentMs)}
-                  <span className="text-[#6f6687]"> / {formatTransportTime(snapshot.endMs)}</span>
-                </span>
-                {snapshot.totalBars > 0 && (
-                  <>
-                    <span aria-hidden="true" className="text-[#4a4161]">
-                      ·
-                    </span>
-                    <span className="font-mono text-[#d6cfe6] tabular-nums">
-                      Mes. {snapshot.barIndex + 1}/{snapshot.totalBars}
-                    </span>
-                  </>
-                )}
-              </div>
+      {activeView === 'practice' && (
+        <footer className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface">
+          <input
+            type="range" min={0} max={1000} aria-label="Position dans le morceau"
+            value={snapshot.endMs > 0 ? Math.round((snapshot.currentMs / snapshot.endMs) * 1000) : 0}
+            onChange={(e) => handleSeekByRatio(Number(e.target.value) / 1000)}
+            className="block h-3 w-full cursor-pointer accent-accent-ink"
+          />
+          <div className="mx-auto flex min-h-[72px] max-w-[1120px] items-center gap-1 px-3 sm:gap-2 sm:px-6">
+            <button type="button" className="btn btn-quiet px-2" onClick={handleJumpToStart} disabled={!playerReady || tracks.length === 0} aria-label="Revenir au début"><SkipBack className="h-5 w-5" /></button>
+            <button type="button" className="btn btn-primary min-w-14 px-4 sm:min-w-32" onClick={handleTogglePlayPause} disabled={playDisabled} aria-label={playLabel}>{playIcon}<span className="hidden sm:inline">{playLabel}</span></button>
+            <span className="hidden text-sm tabular-nums text-muted lg:inline">Mesure {snapshot.barIndex + 1} sur {snapshot.totalBars}</span>
+            <div className="ml-auto flex items-center" role="group" aria-label="Vitesse">
+              <button type="button" className="btn btn-quiet px-3" onClick={() => handleTargetBpmChange(Math.max(30, targetBpm - 5))} aria-label="Ralentir de 5">−</button>
+              <button type="button" className="min-h-11 min-w-20 text-base font-semibold tabular-nums text-white" onClick={() => handleTargetBpmChange(baseTempoBpm)} title="Revenir au tempo du morceau">{targetBpm} BPM</button>
+              <button type="button" className="btn btn-quiet px-3" onClick={() => handleTargetBpmChange(Math.min(240, targetBpm + 5))} aria-label="Accélérer de 5">+</button>
             </div>
-
-            {/* Center zone: Live beat pulse indicator + clear state label */}
-            <div className="hidden lg:flex items-center gap-3 text-xs text-[#b8b0cc] min-w-0">
-              <div className="flex items-end gap-1 h-4" aria-hidden="true">
-                {Array.from({ length: Math.min(8, Math.max(1, snapshot.beatsPerBar || 4)) }).map(
-                  (_, idx) => {
-                    const active = (isPlaying || countingIn) && snapshot.beatInBar === idx;
-                    const isDownbeat = idx === 0;
-                    return (
-                      <span
-                        key={idx}
-                        className={`w-1 rounded-sm transition-transform duration-100 ${
-                          active
-                            ? isDownbeat
-                              ? 'h-4 bg-[#e3c28d]'
-                              : 'h-3.5 bg-[#c9a7eb]'
-                            : isDownbeat
-                            ? 'h-2.5 bg-[#3e3459]'
-                            : 'h-1.5 bg-[#2a233d]'
-                        }`}
-                      />
-                    );
-                  }
-                )}
-              </div>
-              <span className="truncate whitespace-nowrap">
-                {countingIn
-                  ? 'Décompte…'
-                  : !soundFontReady
-                  ? soundFontProgress !== null
-                    ? `Chargement audio… ${soundFontProgress}%`
-                    : 'Chargement audio…'
-                  : !playerReady
-                  ? 'Préparation…'
-                  : youtubeBlockingPlay
-                  ? youtubeReadyStatus.buffering
-                    ? 'Chargement vidéo…'
-                    : 'Initialisation vidéo…'
-                  : isPlaying
-                  ? isLooping
-                    ? 'En boucle'
-                    : 'En lecture'
-                  : isLooping
-                  ? 'Boucle prête'
-                  : 'Prêt'}
-              </span>
-            </div>
-
-            {/* Right zone: Tempo + Master Volume + Quick Mixer */}
-            <div className="flex items-center gap-3 shrink-0">
-              <div className="flex items-center gap-1.5 text-xs">
-                <button
-                  type="button"
-                  onClick={() => handleTargetBpmChange(Math.max(30, targetBpm - 5))}
-                  className="rounded-md border border-[#2b253d] bg-[#1a1626] px-2 py-1 font-mono text-[11px] text-[#d6cfe6] hover:bg-[#272138] hover:text-white"
-                  aria-label="Réduire de 5 BPM"
-                >
-                  -5
-                </button>
-                <input
-                  type="range"
-                  min={30}
-                  max={240}
-                  step={1}
-                  value={targetBpm}
-                  onChange={(e) => handleTargetBpmChange(Number(e.target.value))}
-                  className="hidden md:block w-24 cursor-pointer accent-[#663399]"
-                  aria-label="Tempo en battements par minute"
-                />
-                <button
-                  type="button"
-                  onClick={() => handleTargetBpmChange(Math.min(240, targetBpm + 5))}
-                  className="rounded-md border border-[#2b253d] bg-[#1a1626] px-2 py-1 font-mono text-[11px] text-[#d6cfe6] hover:bg-[#272138] hover:text-white"
-                  aria-label="Augmenter de 5 BPM"
-                >
-                  +5
-                </button>
-                <span className="min-w-[64px] text-right font-mono font-semibold text-white tabular-nums">
-                  {targetBpm} BPM
-                </span>
-                {Math.abs(targetBpm - baseTempoBpm) >= 2 && (
-                  <button
-                    type="button"
-                    onClick={() => handleTargetBpmChange(baseTempoBpm)}
-                    className="hidden sm:inline-flex items-center gap-1 rounded-md px-1.5 py-1 font-mono text-[10px] text-[#c9a7eb] hover:bg-[#1e1a2b] hover:text-white tabular-nums"
-                    title={`Revenir au tempo d’origine (${baseTempoBpm} BPM)`}
-                    aria-label="Réinitialiser le tempo"
-                  >
-                    <RotateCcw className="h-3 w-3" />
-                    {Math.round((targetBpm / Math.max(1, baseTempoBpm)) * 100)}%
-                  </button>
-                )}
-              </div>
-
-              <div className="hidden sm:flex items-center gap-1.5 pl-3 border-l border-[#2b253d]">
-                <button
-                  type="button"
-                  onClick={handleToggleMuteVolume}
-                  className="rounded-md p-1.5 text-[#b8b0cc] hover:bg-[#1e1a2b] hover:text-white"
-                  title={masterVolume > 0.01 && !synthMutedForYoutube ? 'Couper le son' : 'Rétablir le son'}
-                  aria-label={masterVolume > 0.01 && !synthMutedForYoutube ? 'Couper le son' : 'Rétablir le son'}
-                >
-                  {masterVolume <= 0.01 || synthMutedForYoutube ? (
-                    <VolumeX className="h-4 w-4 text-[#8f86a8]" />
-                  ) : (
-                    <Volume2 className="h-4 w-4 text-[#c9a7eb]" />
-                  )}
-                </button>
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.02}
-                  value={synthMutedForYoutube ? 0 : masterVolume}
-                  onChange={(e) => {
-                    if (synthMutedForYoutube) setSynthMutedForYoutube(false);
-                    handleMasterVolumeChange(Number(e.target.value));
-                  }}
-                  className="w-20 cursor-pointer accent-[#663399]"
-                  aria-label="Volume principal"
-                />
-              </div>
-
-              {tracks.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => setShowMixer((v) => !v)}
-                  aria-pressed={showMixer}
-                  className={`hidden md:inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                    showMixer
-                      ? 'border-[#8a4fd1] bg-[#663399] text-white'
-                      : 'border-[#2b253d] bg-[#1a1626] text-[#d6cfe6] hover:bg-[#272138] hover:text-white'
-                  }`}
-                  title="Ouvrir le mixeur des instruments"
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5" />
-                  Mixeur
-                </button>
-              )}
-            </div>
+            <button type="button" className="btn btn-secondary px-3" aria-pressed={isLooping} onClick={() => (isLooping ? handleClearLoop() : handleLoopCurrentBar())} title={isLooping ? 'Arrêter la boucle' : 'Répéter cette mesure. Pour plusieurs mesures, glisse sur la partition.'}>
+              <Repeat className="h-5 w-5" /><span className="hidden md:inline">Boucle</span>
+            </button>
+            <button type="button" className="btn btn-secondary hidden md:inline-flex" aria-pressed={metronomeOn} onClick={handleToggleMetronome}>Métronome</button>
+            <button type="button" className="btn btn-quiet px-2" onClick={() => setSettingsOpen(true)} aria-label="Réglages"><SlidersHorizontal className="h-5 w-5" /></button>
           </div>
         </footer>
       )}
 
-      {/* Single unified Import Modal (Songsterr v3.3 HAR/JSON + local GP/MusicXML/AlphaTex) */}
-      <SongsterrHarModal
-        open={harModalOpen}
-        folders={folders}
-        existingSongs={librarySongs}
-        onClose={() => setHarModalOpen(false)}
-        onPlayExistingSong={(song) => void playLibrarySong(song)}
-        onImportLocalFiles={(files) => handleLocalFilesChange(files)}
-        onSaveToLibrary={async (songData, newFolderName) => {
-          const saved = await handleSaveSongToLibrary(songData, newFolderName);
-          lastSavedSongIdRef.current = saved.id;
-          setActiveLibrarySongId(saved.id);
-          setPendingDraft(null);
-          return saved;
-        }}
-        onPlayConverted={async ({
-          title,
-          musicXml,
-          songJsonText,
-          fileName,
-          librarySongId,
-          songsterrSongId,
-        }) => {
-          let parsedSongJson: SongsterrExportFile | null = null;
-          let xmlToLoad = musicXml;
-          if (songJsonText) {
-            try {
-              parsedSongJson = JSON.parse(songJsonText) as SongsterrExportFile;
-              xmlToLoad = songsterrJsonToMusicXml(parsedSongJson);
-            } catch {
-              parsedSongJson = null;
-            }
-          }
-          const savedMatch = librarySongId
-            ? librarySongsRef.current.find((s) => s.id === librarySongId)
-            : undefined;
-          const bytes = new TextEncoder().encode(xmlToLoad);
-          await loadScoreFromBytes(fileName, bytes, title, {
-            source: 'har',
-            librarySongId: librarySongId ?? lastSavedSongIdRef.current,
-            songsterrSongId,
-            fileFormat: 'musicxml',
-            songsterrJson: parsedSongJson,
-          });
-          if (savedMatch) {
-            const vids = extractYoutubeVideosFromSong(savedMatch);
-            applyYoutubeContext(vids, {
-              selectedVideoId: savedMatch.selectedYoutubeVideoId,
-              offsetSec: savedMatch.youtubeOffsetSec,
-              offsetByVideoId: savedMatch.youtubeOffsetByVideoId,
-              syncPointsMap: savedMatch.youtubeSyncPoints,
-            });
-          } else if (parsedSongJson?.song?.videos?.length) {
-            const jsonVids = parsedSongJson.song.videos.filter(
-              (v): v is SongYoutubeVideo => Boolean(v && typeof v.videoId === 'string')
-            );
-            const jsonSyncMap: Record<string, SongVideoSyncPoint[]> = {
-              ...((parsedSongJson.song as { videoSyncPoints?: Record<string, SongVideoSyncPoint[]> }).videoSyncPoints ?? {}),
-            };
-            applyYoutubeContext(jsonVids, { syncPointsMap: jsonSyncMap });
-          } else {
-            applyYoutubeContext([]);
-          }
-          setActiveView('practice');
-        }}
-      />
-
-      {/* Save Currently Loaded Score into Folder Modal */}
-      {pendingDraft && (
-        <SaveToLibraryModal
-          open={saveModalOpen}
-          folders={folders}
-          defaultTitle={pendingDraft.title}
-          defaultArtist={pendingDraft.artist}
-          defaultTempoBpm={pendingDraft.tempoBpm}
-          onClose={() => setSaveModalOpen(false)}
-          onConfirm={async ({ title, artist, style, difficulty, folderId, newFolderName }) => {
-            const saved = await handleSaveSongToLibrary(
-              {
-                title,
-                artist,
-                style,
-                folderId,
-                difficulty,
-                mastery: 'nouveau',
-                favorite: false,
-                tempoBpm: pendingDraft.tempoBpm,
-                tuningLabel: pendingDraft.tuningLabel,
-                measureCount: pendingDraft.measureCount,
-                trackCount: pendingDraft.trackCount,
-                hasBassTrack: pendingDraft.hasBassTrack,
-                source: pendingDraft.source,
-                fileFormat: pendingDraft.fileFormat,
-                fileName: pendingDraft.fileName,
-                songsterrSongId: pendingDraft.songsterrSongId,
-                payload: pendingDraft.payload,
-                songsterrJsonPayload: pendingDraft.songsterrJsonPayload,
-              },
-              newFolderName
-            );
-            setActiveLibrarySongId(saved.id);
-            setPendingDraft(null);
-            setScoreTitle(title);
-          }}
-        />
+      {settingsOpen && (
+        <PlayerSettings onClose={() => setSettingsOpen(false)}>
+          <SettingsSection title="Son">
+            <SettingsRange label="Volume" value={synthMutedForYoutube ? 0 : masterVolume} max={1} onChange={(v) => { if (synthMutedForYoutube) setSynthMutedForYoutube(false); handleMasterVolumeChange(v); }} />
+            {tracks.length > 1 && (
+              <>
+                <div className="flex flex-wrap gap-2 py-1">
+                  <button type="button" className="btn btn-secondary" onClick={() => handleApplyBandMixPreset('bass_only')}>Basse seule</button>
+                  <button type="button" className="btn btn-secondary" onClick={() => handleApplyBandMixPreset('bass_drums')}>Basse et batterie</button>
+                  <button type="button" className="btn btn-secondary" onClick={() => handleApplyBandMixPreset('full_band')}>Tout le groupe</button>
+                </div>
+                {tracks.map((t) => (
+                  <SettingsSwitch key={t.index} label={t.name?.trim() || `Piste ${t.index + 1}`} checked={!configs[t.index]?.muted} onChange={() => handleUpdateTrackConfig(t.index, { muted: !configs[t.index]?.muted, solo: false }, false)} />
+                ))}
+                <button type="button" className="btn btn-quiet -ml-2" onClick={() => { setShowMixer(true); setSettingsOpen(false); }}>Volume de chaque instrument</button>
+              </>
+            )}
+          </SettingsSection>
+          <SettingsSection title="Partition">
+            <SettingsSwitch label="Afficher la portée (clé de fa)" checked={scoreStaffMode !== 'tab'} onChange={handleToggleScoreStaffMode} />
+            <SettingsSwitch label="Afficher le rythme sous la tablature" checked={showTabRhythm} onChange={handleToggleTabRhythm} />
+            {hasLyrics && <SettingsSwitch label="Paroles" checked={showLyrics} onChange={handleToggleLyrics} />}
+            <SettingsSwitch label="Fond clair" checked={scoreTheme !== 'dark'} onChange={handleToggleScoreTheme} />
+            <SettingsSelect label="Taille" value={scoreZoom} options={[{ value: 0.85, label: 'Petite' }, { value: 1, label: 'Normale' }, { value: 1.25, label: 'Grande' }]} onChange={handleScoreZoomChange} />
+            <SettingsSelect label="Mesures par ligne" value={measureSpacingMode} options={[{ value: 'wide', label: '2' }, { value: 'normal', label: '4' }, { value: 'auto', label: 'Automatique' }]} onChange={handleMeasureSpacingChange} />
+          </SettingsSection>
+          <SettingsSection title="Entraînement">
+            <SettingsSwitch label="4 temps avant de partir" checked={countInOn} onChange={handleToggleCountIn} />
+            <SettingsSwitch label="Métronome" checked={metronomeOn} onChange={handleToggleMetronome} />
+            <MetronomeSettings config={metronomeConfig} onChange={handleUpdateMetronomeConfig} onTest={() => playMetronomeClick(metronomeConfigRef.current, 'downbeat')} />
+            <SpeedTrainerSettings config={speedTrainer} onToggle={handleToggleSpeedTrainer} onChange={handleUpdateSpeedTrainer} />
+            {activeView === 'practice' && (
+              <SettingsSwitch label="Rythme du morceau sur une corde à vide" checked={Boolean(activeOpenStringLabel)} onChange={() => (activeOpenStringLabel ? handleRestoreSongFromOpenString() : handleConvertCurrentSongToOpenString())} />
+            )}
+          </SettingsSection>
+          <SettingsSection title="Autres">
+            <button type="button" className="btn btn-quiet -ml-2" onClick={() => { setShowTuner(true); setSettingsOpen(false); }}>Accordeur</button>
+            {activeView === 'practice' && (
+              <>
+                <SettingsSelect
+                  label="Instrument affiché" value={practiceMode} onChange={handleChangePracticeMode}
+                  options={[
+                    { value: 'bass' as const, label: 'Basse' },
+                    ...(tracks.some((t) => configs[t.index]?.role === 'guitar') ? [{ value: 'guitar' as const, label: 'Guitare' }] : []),
+                    ...(tracks.some((t) => configs[t.index]?.role === 'drums') ? [{ value: 'drums' as const, label: 'Batterie' }] : []),
+                    { value: 'all' as const, label: 'Tous' },
+                  ]}
+                />
+                <button type="button" className="btn btn-quiet -ml-2" disabled={exportingPdf} onClick={() => void handleExportPdf()}>{exportingPdf ? 'Création du PDF…' : 'Télécharger en PDF'}</button>
+              </>
+            )}
+          </SettingsSection>
+        </PlayerSettings>
       )}
-      {/* Gallu Tool Presentation Modal */}
-      <GalluTourModal
-        open={tourOpen}
-        onClose={() => setTourOpen(false)}
-        onNavigate={(view) => {
-          setActiveView(view);
-        }}
-      />
+
+      {importOpen && (
+        <ImportDialog fromSession={inSession} onImport={handleImportFiles} onPlay={(song) => openSong(song)} onClose={() => setImportOpen(false)} />
+      )}
     </div>
   );
 }
