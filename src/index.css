@@ -1,0 +1,302 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-canvas: #0d0b12;
+    --bg-surface: #161320;
+    --bg-elevated: #1e1a2b;
+    --border-subtle: #2b253d;
+    --accent-rebecca: #663399;
+    --accent-rebecca-hover: #7b42b5;
+    --accent-rebecca-soft: #c9a7eb;
+  }
+
+  html,
+  body {
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background-color: #0d0b12;
+    color: #ede9f5;
+    margin: 0;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: "Outfit", "Plus Jakarta Sans", sans-serif;
+  }
+}
+
+/* alphaTab live karaoke cursor & selection in Rebecca Purple (#663399) */
+.at-wrap {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: #181424;
+}
+
+.at-surface {
+  width: 100%;
+  position: relative;
+  z-index: 1;
+}
+
+.at-cursors {
+  z-index: 10 !important;
+  pointer-events: none;
+}
+
+.at-selection {
+  z-index: 5 !important;
+  pointer-events: none;
+}
+
+.at-cursor-bar {
+  background: rgba(34, 197, 94, 0.05);
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+/* Songsterr-inspired continuously gliding green outline cursor pill */
+.at-cursor-beat {
+  width: 22px !important;
+  margin-left: -11px;
+  border: 2.5px solid #22c55e;
+  background: rgba(34, 197, 94, 0.14);
+  border-radius: 9999px;
+  box-shadow: 0 0 12px rgba(34, 197, 94, 0.35), inset 0 0 6px rgba(34, 197, 94, 0.18);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.at-highlight * {
+  fill: #22c55e !important;
+  stroke: #22c55e !important;
+}
+
+.at-selection div {
+  background: rgba(102, 51, 153, 0.18);
+  border-top: 2px solid #663399;
+  border-bottom: 2px solid #663399;
+}
+
+/* Native dark score theme surface matching Songsterr matte charcoal */
+.at-wrap[data-score-theme="dark"] {
+  background-color: #18181b;
+  color: #f0f0f4;
+}
+
+.at-wrap[data-score-theme="dark"] .at-cursor-bar {
+  background: rgba(34, 197, 94, 0.06);
+}
+
+.at-wrap[data-score-theme="dark"] .at-selection div {
+  background: rgba(167, 139, 250, 0.22);
+  border-top-color: #a78bfa;
+  border-bottom-color: #a78bfa;
+}
+
+/* ============================================================
+   Gallu — Expressive mascot & gamification animations
+   ============================================================ */
+@keyframes gallu-breathe {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-2px) scale(1.02);
+  }
+}
+
+@keyframes gallu-groove {
+  0%, 100% {
+    transform: translateY(0) rotate(-1.6deg) scale(1);
+  }
+  25% {
+    transform: translateY(-3.5px) rotate(1.2deg) scale(1.03);
+  }
+  50% {
+    transform: translateY(0) rotate(1.6deg) scale(1);
+  }
+  75% {
+    transform: translateY(-2.5px) rotate(-1.2deg) scale(1.02);
+  }
+}
+
+@keyframes gallu-cheer {
+  0% {
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+  20% {
+    transform: translateY(-8px) scale(1.1) rotate(-5deg);
+  }
+  40% {
+    transform: translateY(-2px) scale(1.06) rotate(5deg);
+  }
+  60% {
+    transform: translateY(-7px) scale(1.08) rotate(-3deg);
+  }
+  80% {
+    transform: translateY(-1px) scale(1.03) rotate(2deg);
+  }
+  100% {
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes gallu-float-note {
+  0% {
+    opacity: 0;
+    transform: translate(0, 6px) scale(0.65) rotate(-8deg);
+  }
+  20% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--note-dx, 10px), -26px) scale(1.15) rotate(14deg);
+  }
+}
+
+@keyframes gallu-ring-pulse {
+  0% {
+    opacity: 0.75;
+    transform: scale(0.96);
+  }
+  70% {
+    opacity: 0;
+    transform: scale(1.36);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.36);
+  }
+}
+
+@keyframes gallu-toast-in {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.94);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes gallu-xp-shine {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+@keyframes gallu-streak-pulse {
+  0%, 100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 0 rgba(251, 191, 36, 0));
+  }
+  50% {
+    transform: scale(1.14);
+    filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.55));
+  }
+}
+
+@keyframes gallu-level-pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.14);
+    color: #f3dec0;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.gallu-anim-idle {
+  animation: gallu-breathe 3.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.gallu-anim-groove {
+  animation: gallu-groove 1.15s ease-in-out infinite;
+  will-change: transform;
+}
+
+.gallu-anim-cheer {
+  animation: gallu-cheer 0.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform;
+}
+
+.gallu-note-1 {
+  --note-dx: -12px;
+  animation: gallu-float-note 2.1s ease-out infinite;
+}
+
+.gallu-note-2 {
+  --note-dx: 14px;
+  animation: gallu-float-note 2.1s ease-out 0.65s infinite;
+}
+
+.gallu-note-3 {
+  --note-dx: 4px;
+  animation: gallu-float-note 2.1s ease-out 1.3s infinite;
+}
+
+.gallu-ring-cheer {
+  animation: gallu-ring-pulse 1.5s ease-out infinite;
+}
+
+.gallu-toast-enter {
+  animation: gallu-toast-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.gallu-xp-bar-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(243, 222, 192, 0.55),
+    transparent
+  );
+  animation: gallu-xp-shine 2.8s ease-in-out infinite;
+}
+
+.gallu-streak-active {
+  animation: gallu-streak-pulse 1.8s ease-in-out infinite;
+}
+
+.gallu-level-pop {
+  animation: gallu-level-pop 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gallu-anim-idle,
+  .gallu-anim-groove,
+  .gallu-anim-cheer,
+  .gallu-note-1,
+  .gallu-note-2,
+  .gallu-note-3,
+  .gallu-ring-cheer,
+  .gallu-toast-enter,
+  .gallu-xp-bar-shine::after,
+  .gallu-streak-active,
+  .gallu-level-pop {
+    animation: none !important;
+  }
+}
+

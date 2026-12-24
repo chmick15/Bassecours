@@ -1,0 +1,358 @@
+import { useMemo } from 'react';
+import * as alphaTab from '@coderline/alphatab';
+import { TimedLyricCue } from '../lib/lyricsSync';
+
+export interface RenderedBeatAnchor {
+  tickInBar: number;
+  x: number;
+}
+
+export interface RenderedBarLayout {
+  barIndex: number;
+  x: number;
+  w: number;
+  contentLeft: number;
+  contentRight: number;
+  startTick: number;
+  durationTick: number;
+  beats: RenderedBeatAnchor[];
+}
+
+export interface RenderedSystemLayout {
+  systemIndex: number;
+  yBottom: number;
+  minX: number;
+  maxX: number;
+  bars: RenderedBarLayout[];
+}
+
+/**
+ * Extracts exact pixel coordinates for every rendered system row, bar, and beat
+ * from alphaTab's boundsLookup so lyrics sit directly underneath the TAB stems/beams
+ * (or directly under the bottom TAB string when rhythm stems are hidden).
+ */
+export function extractScoreLyricsLayout(
+  api: alphaTab.AlphaTabApi | null,
+  score: alphaTab.model.Score | null
+): RenderedSystemLayout[] {
+  const lookup = api?.boundsLookup;
+  if (!lookup?.staffSystems?.length || !score?.masterBars?.length) {
+    return [];
+  }
+
+  const systems: RenderedSystemLayout[] = [];
+  for (const sys of lookup.staffSystems) {
+    if (!sys.bars?.length) continue;
+
+    let yBottom = 0;
+    let minX = Infinity;
+    let maxX = 0;
+    const bars: RenderedBarLayout[] = [];
+
+    for (const mb of sys.bars) {
+      const vb = mb.visualBounds;
+      const rb = mb.realBounds;
+      const barRight = Math.max(vb.x + vb.w, rb.x + rb.w);
+      yBottom = Math.max(yBottom, vb.y + vb.h);
+      minX = Math.min(minX, rb.x);
+      maxX = Math.max(maxX, barRight);
+
+      const masterBar = score.masterBars[mb.index];
+      const startTick = masterBar?.start ?? 0;
+      const nextMasterBar = score.masterBars[mb.index + 1];
+      const durationTick =
+        nextMasterBar && nextMasterBar.start > startTick
+          ? nextMasterBar.start - startTick
+          : Math.max(960, masterBar?.calculateDuration?.() ?? 3840);
+
+      // Collect beat X anchors from the topmost visible bar in this master bar
+      const beatMap = new Map<number, number>();
+      const primaryBar = mb.bars?.[0];
+      if (primaryBar?.beats?.length) {
+        for (const bt of primaryBar.beats) {
+          const tickInBar = bt.beat?.playbackStart ?? 0;
+          const x = bt.onNotesX;
+          if (Number.isFinite(x) && !beatMap.has(tickInBar)) {
+            beatMap.set(tickInBar, x);
+          }
+        }
+      }
+      const beats = [...beatMap.entries()]
+        .map(([tickInBar, x]) => ({ tickInBar, x }))
+        .sort((a, b) => a.tickInBar - b.tickInBar);
+
+      const contentLeft =
+        beats.length > 0 ? Math.max(rb.x + 8, beats[0].x) : rb.x + (mb.isFirstOfLine ? 46 : 14);
+      const contentRight = Math.max(contentLeft + 24, rb.x + rb.w - 10);
+
+      bars.push({
+        barIndex: mb.index,
+        x: rb.x,
+        w: rb.w,
+        contentLeft,
+        contentRight,
+        startTick,
+        durationTick,
+        beats,
+      });
+    }
+
+    if (bars.length > 0 && Number.isFinite(minX)) {
+      systems.push({
+        systemIndex: sys.index,
+        yBottom,
+        minX,
+        maxX,
+        bars,
+      });
+    }
+  }
+
+  return systems;
+}
+
+function interpolateCueX(bar: RenderedBarLayout, cue: TimedLyricCue): number {
+  const { tickInBar } = cue;
+  const beats = bar.beats;
+
+  if (beats.length === 0) {
+    const ratio = bar.durationTick > 0 ? Math.max(0, Math.min(1, tickInBar / bar.durationTick)) : 0;
+    return bar.contentLeft + ratio * (bar.contentRight - bar.contentLeft);
+  }
+
+  if (tickInBar <= beats[0].tickInBar) {
+    return beats[0].x;
+  }
+
+  const last = beats[beats.length - 1];
+  if (tickInBar >= last.tickInBar) {
+    const tailTicks = Math.max(1, bar.durationTick - last.tickInBar);
+    const ratio = Math.max(0, Math.min(0.95, (tickInBar - last.tickInBar) / tailTicks));
+    return last.x + ratio * Math.max(0, bar.contentRight - last.x);
+  }
+
+  for (let i = 0; i < beats.length - 1; i++) {
+    const a = beats[i];
+    const b = beats[i + 1];
+    if (tickInBar >= a.tickInBar && tickInBar <= b.tickInBar) {
+      const span = b.tickInBar - a.tickInBar;
+      if (span <= 0.001) return a.x;
+      const t = (tickInBar - a.tickInBar) / span;
+      return a.x + t * (b.x - a.x);
+    }
+  }
+
+  return bar.contentLeft;
+}
+
+function estimateSyllableWidth(text: string): number {
+  let w = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if ("iljtI'’.,-!;:()".includes(ch)) w += 3.0;
+    else if ('mwMW'.includes(ch)) w += 7.2;
+    else w += 5.0;
+  }
+  // Matches 11.5px sans font metrics (tracking -0.015em) + compact px-0.5 padding
+  return Math.max(8, Math.round(w + 3));
+}
+
+interface PlacedLyricItem {
+  cue: TimedLyricCue;
+  barLeft: number;
+  barRight: number;
+  left: number;
+  width: number;
+}
+
+interface ScoreLyricsOverlayProps {
+  systems: RenderedSystemLayout[];
+  cues: TimedLyricCue[];
+  currentTick: number;
+  darkScore: boolean;
+  onSeekToTick?: (tick: number) => void;
+}
+
+/**
+ * Songsterr-style lyrics ribbon rendered strictly below each staff system row
+ * inside the scrollable score coordinate frame (zero overlap with section markers,
+ * TAB numbers, or rhythm stems).
+ */
+export function ScoreLyricsOverlay({
+  systems,
+  cues,
+  currentTick,
+  darkScore,
+  onSeekToTick,
+}: ScoreLyricsOverlayProps) {
+  const placedBySystem = useMemo(() => {
+    if (!systems.length || !cues.length) return [];
+
+    const cuesByBar = new Map<number, TimedLyricCue[]>();
+    for (const cue of cues) {
+      let list = cuesByBar.get(cue.barIndex);
+      if (!list) {
+        list = [];
+        cuesByBar.set(cue.barIndex, list);
+      }
+      list.push(cue);
+    }
+
+    return systems
+      .map((sys) => {
+        const items: PlacedLyricItem[] = [];
+        for (const bar of sys.bars) {
+          const barCues = cuesByBar.get(bar.barIndex);
+          if (!barCues?.length) continue;
+          const barItems: PlacedLyricItem[] = [];
+          for (const cue of barCues) {
+            const rawX = interpolateCueX(bar, cue);
+            const width = estimateSyllableWidth(cue.text);
+            // Center short syllables gently under the notehead while keeping left edge inside the bar
+            const centeredLeft = Math.max(bar.x + 1, rawX - Math.min(8, Math.round(width * 0.35)));
+            barItems.push({
+              cue,
+              barLeft: bar.x + 1,
+              barRight: Math.max(bar.x + 16, bar.x + bar.w - 1),
+              left: centeredLeft,
+              width,
+            });
+          }
+          barItems.sort((a, b) => a.cue.tick - b.cue.tick || a.left - b.left);
+
+          // First pack strictly inside each measure so dense syllables never drift into the next measure
+          for (let i = 1; i < barItems.length; i++) {
+            const prev = barItems[i - 1];
+            const curr = barItems[i];
+            const gap = curr.cue.joinPrev ? 0.5 : 2;
+            const minLeft = prev.left + prev.width + gap;
+            if (curr.left < minLeft) {
+              curr.left = minLeft;
+            }
+          }
+          const barLast = barItems[barItems.length - 1];
+          const barOverflow = barLast.left + barLast.width - barLast.barRight;
+          if (barOverflow > 0) {
+            // Pull the entire dense bar leftward up to its own left barline before letting anything spill
+            let shift = barOverflow;
+            const roomLeft = Math.max(0, barItems[0].left - barItems[0].barLeft);
+            if (shift > roomLeft) {
+              // Compress internal inter-syllable slack inside the bar before nudging past barRight
+              let packed = barItems[0].barLeft;
+              for (let i = 0; i < barItems.length; i++) {
+                const gap = i === 0 ? 0 : barItems[i].cue.joinPrev ? 0 : 2;
+                barItems[i].left = Math.min(barItems[i].left, Math.max(packed + gap, barItems[i].left - shift));
+                packed = barItems[i].left + barItems[i].width;
+              }
+            } else {
+              for (let i = 0; i < barItems.length; i++) {
+                barItems[i].left -= shift;
+              }
+            }
+          }
+
+          items.push(...barItems);
+        }
+        if (items.length === 0) return null;
+
+        items.sort((a, b) => a.cue.tick - b.cue.tick || a.left - b.left);
+
+        // Final system-wide collision guard (prevents overlap even on extremely narrow bars)
+        const maxRight = Math.max(sys.maxX, sys.minX + 120);
+        for (let i = 1; i < items.length; i++) {
+          const prev = items[i - 1];
+          const curr = items[i];
+          const gap = curr.cue.joinPrev ? 0.5 : 2;
+          const minLeft = prev.left + prev.width + gap;
+          if (curr.left < minLeft) {
+            curr.left = minLeft;
+          }
+        }
+        const last = items[items.length - 1];
+        const overflow = last.left + last.width - maxRight;
+        if (overflow > 0) {
+          for (let i = items.length - 1; i >= 0; i--) {
+            items[i].left = Math.max(sys.minX + 2, items[i].left - overflow);
+          }
+          for (let i = 1; i < items.length; i++) {
+            const prev = items[i - 1];
+            const curr = items[i];
+            const minLeft = prev.left + prev.width + 1;
+            if (curr.left < minLeft) {
+              curr.left = minLeft;
+            }
+          }
+        }
+
+        return {
+          systemIndex: sys.systemIndex,
+          top: Math.round(sys.yBottom + 6),
+          items,
+        };
+      })
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+  }, [systems, cues]);
+
+  const activeCueIndex = useMemo(() => {
+    if (!cues.length) return -1;
+    let lo = 0;
+    let hi = cues.length - 1;
+    let idx = -1;
+    const leadTick = currentTick + 35;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (cues[mid].tick <= leadTick) {
+        idx = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return idx;
+  }, [cues, currentTick]);
+
+  const activeCueTick = activeCueIndex >= 0 ? cues[activeCueIndex].tick : -1;
+
+  if (placedBySystem.length === 0) return null;
+
+  return (
+    <div
+      className="pointer-events-none absolute inset-0 z-10 overflow-hidden select-none"
+      aria-hidden="true"
+    >
+      {placedBySystem.map((row) =>
+        row.items.map((item, idx) => {
+          const isActive = activeCueTick >= 0 && item.cue.tick === activeCueTick;
+          const isPast = activeCueTick >= 0 && item.cue.tick < activeCueTick;
+          return (
+            <button
+              key={`${row.systemIndex}-${item.cue.tick}-${idx}`}
+              type="button"
+              onClick={() => onSeekToTick?.(item.cue.tick)}
+              style={{
+                left: `${Math.round(item.left)}px`,
+                top: `${row.top}px`,
+              }}
+              className={`pointer-events-auto absolute cursor-pointer whitespace-nowrap rounded-sm px-0.5 font-sans text-[11.5px] leading-[17px] tracking-[-0.015em] transition-colors duration-75 ${
+                isActive
+                  ? darkScore
+                    ? 'bg-emerald-500/25 font-semibold text-emerald-300 ring-1 ring-emerald-400/40'
+                    : 'bg-emerald-600/15 font-semibold text-emerald-800 ring-1 ring-emerald-600/30'
+                  : isPast
+                  ? darkScore
+                    ? 'text-[#7c7c89] hover:text-[#e4e4ec]'
+                    : 'text-[#847e96] hover:text-[#1b1628]'
+                  : darkScore
+                  ? 'text-[#d0d0dc] hover:text-white'
+                  : 'text-[#2b243c] hover:text-[#532980]'
+              }`}
+              title={`Aller à m.${item.cue.barIndex + 1} (${item.cue.text})`}
+            >
+              {item.cue.text}
+            </button>
+          );
+        })
+      )}
+    </div>
+  );
+}

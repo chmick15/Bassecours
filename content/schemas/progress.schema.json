@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://basscours.local/schemas/progress.schema.json",
+  "title": "StructuredProgress",
+  "description": "État de progression utilisateur sur les 24 notions, les morceaux et les 4 compétences d'autonomie (A-D).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "notions", "songs"],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "notions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["status"],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["non_vu", "en_cours", "valide"]
+          },
+          "date": {
+            "type": ["string", "null"]
+          },
+          "bestBpm": {
+            "type": ["integer", "null"],
+            "minimum": 30,
+            "maximum": 240
+          }
+        }
+      }
+    },
+    "songs": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["status", "userConfirmedOk", "updatedAt"],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["inabordable", "partiel", "jouable", "maitrise"]
+          },
+          "userConfirmedOk": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "autonomy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "A": { "$ref": "#/$defs/autonomyEntry" },
+        "B": { "$ref": "#/$defs/autonomyEntry" },
+        "C": { "$ref": "#/$defs/autonomyEntry" },
+        "D": { "$ref": "#/$defs/autonomyEntry" }
+      }
+    }
+  },
+  "$defs": {
+    "autonomyEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["validated", "note", "updatedAt"],
+      "properties": {
+        "validated": { "type": "boolean" },
+        "note": { "type": "string" },
+        "updatedAt": { "type": ["string", "null"] }
+      }
+    }
+  }
+}
