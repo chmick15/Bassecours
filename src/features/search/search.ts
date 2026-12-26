@@ -14,10 +14,10 @@ export type SearchTarget =
   | { type: 'programme' };
 
 /** L'ordre des groupes, à note égale. */
-export const GROUPS = ['Séances', 'Leçons', 'Rythmes', 'Gammes', 'Technique', 'Slap', 'Outils', 'Morceaux', 'Tes chansons', 'Vraies chansons', 'Exercices du programme'] as const;
+const GROUPS = ['Séances', 'Leçons', 'Rythmes', 'Gammes', 'Technique', 'Slap', 'Outils', 'Morceaux', 'Tes chansons', 'Vraies chansons', 'Exercices du programme'] as const;
 type Group = (typeof GROUPS)[number];
 
-export interface SearchEntry {
+interface SearchEntry {
   id: string;
   group: Group;
   title: string;
@@ -152,7 +152,7 @@ function scoreWord(e: SearchEntry, token: string, loose: boolean): number {
   return best;
 }
 
-export interface SearchGroup { group: Group; items: SearchEntry[] }
+interface SearchGroup { group: Group; items: SearchEntry[] }
 
 /** Résultats rangés par type ; le type du meilleur résultat vient en premier. */
 export function search(index: SearchEntry[], query: string): SearchGroup[] {

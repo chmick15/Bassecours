@@ -324,7 +324,7 @@ function readProgress(raw: string): CourseProgressState | null {
   }
 }
 
-export type ProgressRescue = 'copie' | 'perdue' | null;
+type ProgressRescue = 'copie' | 'perdue' | null;
 
 /** Lecture au démarrage. `rescue` dit si la progression était abîmée, et si la copie de secours a pu la remplacer. */
 export function openCourseProgress(): { state: CourseProgressState; rescue: ProgressRescue } {

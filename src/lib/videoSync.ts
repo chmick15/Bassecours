@@ -9,7 +9,7 @@ const LOST_SEC = 1.15;
 const MIN_GAP_MS = 3000;
 const RETRY_GAP_MS = 650;
 
-export interface DriftState {
+interface DriftState {
   /** Décalage lissé, en secondes : positif, la tablature est en retard sur la vidéo. */
   smoothedErr: number;
   sinceLastMs: number;

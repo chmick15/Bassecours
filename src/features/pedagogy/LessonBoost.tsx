@@ -4,7 +4,7 @@ import { NeckShapeView } from '../../components/NeckShapeView';
 import type { CourseQuizQuestion, CourseWeek } from './courseModel';
 
 /** `key` : semaine et rang de la question, par exemple « 07-1 ». */
-export interface QuizItem extends CourseQuizQuestion { key: string; again?: boolean }
+interface QuizItem extends CourseQuizQuestion { key: string; again?: boolean }
 
 /** Comprendre pas à pas : affiché le jour 1. */
 export function LessonSteps({ week }: { week: CourseWeek }) {

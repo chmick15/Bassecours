@@ -88,7 +88,7 @@ function evenements(mesure: string) {
 const proche = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 const SYLLABES: Record<number, string[]> = { 1: [''], 2: ['', 'et'], 3: ['', 'o', 'let'], 4: ['', 'e', 'et', 'a'], 6: ['', 'ta', 'ka', 'ta', 'ka', 'ta'] };
 
-export function decoupeRythme(motif: string, mesure: string): RhythmBar[] {
+function decoupeRythme(motif: string, mesure: string): RhythmBar[] {
   const mesures = motif.split(' | ').map(evenements);
   // Finesse du découpage : la plus petite qui place toutes les attaques.
   const place = (parts: number, unite: number) => mesures.flat().filter((e) => e.nom !== 'r').every((e) => proche((e.debut / unite) * parts, Math.round((e.debut / unite) * parts)));
@@ -125,7 +125,7 @@ const SILENCES: Record<number, [un: string, plusieurs: string]> = { 4: ['pause',
  * Le motif coupé aux endroits où un groupe de notes finit en même temps qu'un temps : « 1 croche + 2 doubles croches = 1 temps ».
  * Un même groupe n'est montré qu'une fois.
  */
-export function figuresDe(motif: string, mesure: string): RhythmFigure[] {
+function figuresDe(motif: string, mesure: string): RhythmFigure[] {
   const bords = decoupeRythme(motif, mesure)[0].reduce<number[]>((t, b) => [...t, t.at(-1)! + b.duree], [0]);
   const vues = new Map<string, RhythmFigure>();
   for (const m of motif.split(' | ')) {
@@ -148,7 +148,7 @@ export function figuresDe(motif: string, mesure: string): RhythmFigure[] {
 }
 
 /** Le motif écrit sur la portée, sur Mi à vide (et ses notes voisines pour les styles qui en utilisent). */
-export function notesDe(motif: string): ScoreNote[][] {
+function notesDe(motif: string): ScoreNote[][] {
   const HAUTEUR: Record<string, number> = { '1': 28, '5': 35, '8': 40 };
   return motif.split(' | ').map((m) => {
     let duree = '4'; let haut = 28;

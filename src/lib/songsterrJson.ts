@@ -22,8 +22,6 @@ interface SongsterrBeat {
   duration?: Fraction;
   dots?: number;
   tuplet?: number;
-  tupletStart?: boolean;
-  tupletStop?: boolean;
   rest?: boolean;
   grace?: string | boolean;
   graceNote?: string | boolean;
@@ -63,7 +61,6 @@ export interface SongYoutubeVideo {
   title?: string;
   status?: string;
   points?: number;
-  countries?: string[];
   syncPoints?: SongVideoSyncPoint[];
 }
 
@@ -416,7 +413,7 @@ function ticksOf(f?: Fraction): number {
   return Array.isArray(f) && f[1] ? Math.max(1, Math.round((f[0] / f[1]) * DIV * 4)) : DIV;
 }
 
-export interface SongTempo {
+interface SongTempo {
   measure: number;
   /** En 960es de noire depuis le début de la mesure. */
   position: number;

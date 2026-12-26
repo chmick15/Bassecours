@@ -1,4 +1,3 @@
-export type SongDifficulty = 'Débutant' | 'Intermédiaire' | 'Confirmé';
 export type SongMastery = 'nouveau' | 'en_cours' | 'maitrise';
 export type SongSourceType = 'har' | 'local';
 export type SongContentFormat = 'musicxml' | 'alphatex' | 'binary-base64';
@@ -6,7 +5,6 @@ export type SongContentFormat = 'musicxml' | 'alphatex' | 'binary-base64';
 export interface LibraryFolder {
   id: string;
   name: string;
-  description?: string;
   createdAt: number;
 }
 
@@ -14,22 +12,15 @@ export interface LibrarySong {
   id: string;
   title: string;
   artist: string;
-  style: string;
   folderId: string;
-  difficulty: SongDifficulty;
   mastery: SongMastery;
   favorite: boolean;
   tempoBpm: number;
-  tuningLabel: string;
-  measureCount: number;
   trackCount: number;
-  hasBassTrack: boolean;
   source: SongSourceType;
   fileFormat: SongContentFormat;
   fileName: string;
   songsterrSongId?: number;
-  tags?: string[];
-  hasLyrics?: boolean;
   youtubeVideos?: import('./songsterrJson').SongYoutubeVideo[];
   selectedYoutubeVideoId?: string;
   youtubeOffsetSec?: number;
@@ -44,16 +35,6 @@ export interface LibrarySong {
   lastPlayedAt?: number;
   /** Timestamp set when moved to Trash; undefined/null means active */
   deletedAt?: number;
-  /** Optional multi-version grouping key (same song, different arrangements/transcriptions) */
-  songGroupId?: string;
-  /** Optional label distinguishing versions (ex. "Originale", "Simplifiée", "Drop D") */
-  versionLabel?: string;
-  /** Completeness status of the transcription */
-  completeness?: import('./songTaxonomy').SongCompleteness;
-  /** Primary right-hand bass technique for this version */
-  bassTechnique?: import('./songTaxonomy').BassTechnique;
-  /** Multi-axis difficulty profile (1..5 per dimension) */
-  difficultyDimensions?: import('./songTaxonomy').SongDifficultyDimensions;
 }
 
 interface LibraryBackupPayload {
@@ -69,9 +50,9 @@ const DB_VERSION = 2;
 const STORE_SONGS = 'songs';
 const STORE_FOLDERS = 'folders';
 const DEFAULT_FOLDERS: LibraryFolder[] = [
-  { id: 'folder-favorites-pollitos', name: 'Morceaux Pollitos', description: 'Mes titres essentiels à la basse', createdAt: 1 },
-  { id: 'folder-rock', name: 'Rock & Grunge', description: 'Lignes de basse rock et alternatif', createdAt: 2 },
-  { id: 'folder-groove', name: 'Groove & Exercices', description: 'Gammes, walking et exercices rythmiques', createdAt: 3 },
+  { id: 'folder-favorites-pollitos', name: 'Morceaux Pollitos', createdAt: 1 },
+  { id: 'folder-rock', name: 'Rock & Grunge', createdAt: 2 },
+  { id: 'folder-groove', name: 'Groove & Exercices', createdAt: 3 },
 ];
 
 function normalizeSongKeyPart(value?: string): string {

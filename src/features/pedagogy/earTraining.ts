@@ -4,9 +4,9 @@
  */
 import type { TimedSound } from '../../lib/playSounds';
 
-export type EarKind = 'hauteur' | 'intervalle' | 'couleur' | 'accord' | 'phrase' | 'suite' | 'rythme' | 'mesure';
+type EarKind = 'hauteur' | 'intervalle' | 'couleur' | 'accord' | 'phrase' | 'suite' | 'rythme' | 'mesure';
 
-export interface EarPlan {
+interface EarPlan {
   kind: EarKind;
   title: string;
   /** Réponses possibles, par identifiant ; vide pour les phrases, dont les réponses sont fabriquées. */
