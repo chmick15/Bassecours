@@ -187,6 +187,22 @@ export interface CourseMiniSong {
   page?: SongPlan & { bref: string; erreur: string; remede: string; /** Par identifiant de version. */ versions: Record<string, { nom: string; texte: string; critere?: string }> };
 }
 
+/** Un air connu, ancien et sans droits, avec une basse écrite pour ce cours. */
+export interface CourseTune {
+  id: string;
+  nom: string;
+  origine: string;
+  style: string;
+  /** Première séance où tout ce qu'il demande est vu. */
+  depuis: string;
+  bref: string;
+  /** D'où vient la ligne de basse : on ne laisse pas croire que c'est celle d'un disque. */
+  basse: string;
+  erreur: string;
+  remede: string;
+  versions: CourseMiniSong['versions'];
+}
+
 /** Le plan d'un morceau : ses parties dans l'ordre, et ce qu'on joue dans chacune. */
 export interface SongPlan {
   /** Ce qui se passe avant la première note. */
@@ -288,6 +304,7 @@ export interface CourseDataset {
   format: 'basscours.parcours-basse';
   version: number;
   parcoursLibres?: PracticePath[];
+  airs?: CourseTune[];
   weeks: CourseWeek[];
 }
 

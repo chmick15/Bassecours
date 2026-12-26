@@ -25405,6 +25405,119 @@
    ]
   }
  ],
+ "airs": [
+  {
+   "id": "air-ode",
+   "nom": "Ode à la joie",
+   "origine": "Beethoven, 1824",
+   "style": "rock",
+   "depuis": "S01-J1",
+   "bref": "La mélodie que tout le monde connaît, jouée par une guitare. Toi, tu tiens la basse sur trois cordes à vide : Ré, La et Mi.",
+   "basse": "Écrite pour ce cours. La mélodie est la vraie.",
+   "erreur": "Suivre la mélodie au lieu de garder tes temps",
+   "remede": "Écoute la batterie : ta note tombe avec la grosse caisse.",
+   "versions": [
+    {
+     "id": "simple",
+     "title": "L’air entier, version simple",
+     "description": "Des notes longues. En cas d’erreur, continue : attends le prochain « 1 » et repars.",
+     "alphaTex": "\\title \"Ode à la joie\"\n\\tempo 66\n.\n\\track \"Basse\"\n\\staff {tabs score}\n\\tuning G2 D2 A1 E1\n\\instrument 33\n\\section \"Intro\" r.1{txt \"D\"} | r.1{txt \"A7\"} | \\section \"Première fois\" 0.2.1{txt \"D\"} | 0.3.1{txt \"A7\"} | 0.2.1{txt \"D\"} | 0.2.2{txt \"D A7\"} 0.3.2 | 0.2.1{txt \"D\"} | 0.3.1{txt \"A7\"} | 0.2.1{txt \"D\"} | 0.3.2{txt \"A7 D\"} 0.2.2 | 0.3.2{txt \"A7 D\"} 0.2.2 | 0.3.2{txt \"A7 D\"} 0.2.2 | 0.3.2{txt \"A7 D\"} 0.2.2 | 0.4.2{txt \"E7 A\"} 0.3.2 | 0.2.1{txt \"D\"} | 0.3.1{txt \"A7\"} | 0.2.1{txt \"D\"} | 0.3.2{txt \"A7 D\"} 0.2.2 | \\section \"Deuxième fois\" 0.2.1{txt \"D\"} | 0.3.1{txt \"A7\"} | 0.2.1{txt \"D\"} | 0.2.2{txt \"D A7\"} 0.3.2 | 0.2.1{txt \"D\"} | 0.3.1{txt \"A7\"} | 0.2.1{txt \"D\"} | 0.3.2{txt \"A7 D\"} 0.2.2 | 0.3.2{txt \"A7 D\"} 0.2.2 | 0.3.2{txt \"A7 D\"} 0.2.2 | 0.3.2{txt \"A7 D\"} 0.2.2 | 0.4.2{txt \"E7 A\"} 0.3.2 | 0.2.1{txt \"D\"} | 0.3.1{txt \"A7\"} | 0.2.1{txt \"D\"} | 0.3.2{txt \"A7 D\"} 0.2.2 | \\section \"Fin\" 0.2.1{txt \"D\"}\n\\track \"Accords\"\n\\staff {score}\n\\tuning piano\n\\instrument 18\n(D3 F#3 A3).1 | (E3 G3 C#4).1 | (D3 F#3 A3).1 | (E3 G3 C#4).1 | (D3 F#3 A3).1 | (D3 F#3 A3).2 (E3 G3 C#4).2 | (D3 F#3 A3).1 | (E3 G3 C#4).1 | (D3 F#3 A3).1 | (E3 G3 C#4).2 (D3 F#3 A3).2 | (E3 G3 C#4).2 (D3 F#3 A3).2 | (E3 G3 C#4).2 (D3 F#3 A3).2 | (E3 G3 C#4).2 (D3 F#3 A3).2 | (E3 G#3 D4).2 (E3 A3 C#4).2 | (D3 F#3 A3).1 | (E3 G3 C#4).1 | (D3 F#3 A3).1 | (E3 G3 C#4).2 (D3 F#3 A3).2 | (D3 F#3 A3).1 | (E3 G3 C#4).1 | (D3 F#3 A3).1 | (D3 F#3 A3).2 (E3 G3 C#4).2 | (D3 F#3 A3).1 | (E3 G3 C#4).1 | (D3 F#3 A3).1 | (E3 G3 C#4).2 (D3 F#3 A3).2 | (E3 G3 C#4).2 (D3 F#3 A3).2 | (E3 G3 C#4).2 (D3 F#3 A3).2 | (E3 G3 C#4).2 (D3 F#3 A3).2 | (E3 G#3 D4).2 (E3 A3 C#4).2 | (D3 F#3 A3).1 | (E3 G3 C#4).1 | (D3 F#3 A3).1 | (E3 G3 C#4).2 (D3 F#3 A3).2 | (D3 F#3 A3).1\n\\track \"Mélodie\"\n\\staff {score}\n\\tuning piano\n\\instrument 29\nr.1 | r.1 | F#4.4 F#4.4 G4.4 A4.4 | A4.4 G4.4 F#4.4 E4.4 | D4.4 D4.4 E4.4 F#4.4 | F#4.4{d} E4.8 E4.2 | F#4.4 F#4.4 G4.4 A4.4 | A4.4 G4.4 F#4.4 E4.4 | D4.4 D4.4 E4.4 F#4.4 | E4.4{d} D4.8 D4.2 | E4.4 E4.4 F#4.4 D4.4 | E4.4 F#4.8 G4.8 F#4.4 D4.4 | E4.4 F#4.8 G4.8 F#4.4 E4.4 | D4.4 E4.4 A3.2 | F#4.4 F#4.4 G4.4 A4.4 | A4.4 G4.4 F#4.4 E4.4 | D4.4 D4.4 E4.4 F#4.4 | E4.4{d} D4.8 D4.2 | F#4.4 F#4.4 G4.4 A4.4 | A4.4 G4.4 F#4.4 E4.4 | D4.4 D4.4 E4.4 F#4.4 | F#4.4{d} E4.8 E4.2 | F#4.4 F#4.4 G4.4 A4.4 | A4.4 G4.4 F#4.4 E4.4 | D4.4 D4.4 E4.4 F#4.4 | E4.4{d} D4.8 D4.2 | E4.4 E4.4 F#4.4 D4.4 | E4.4 F#4.8 G4.8 F#4.4 D4.4 | E4.4 F#4.8 G4.8 F#4.4 E4.4 | D4.4 E4.4 A3.2 | F#4.4 F#4.4 G4.4 A4.4 | A4.4 G4.4 F#4.4 E4.4 | D4.4 D4.4 E4.4 F#4.4 | E4.4{d} D4.8 D4.2 | D4.1\n\\track \"Batterie\"\n\\staff {score}\n\\instrument percussion\n\\articulation defaults\n(KickHit CrashHighHit).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit CrashHighHit).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit CrashHighHit).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit CrashHighHit).1",
+     "paliers": [
+      66,
+      72,
+      78,
+      84
+     ]
+    },
+    {
+     "id": "entier",
+     "title": "L’air entier, version complète",
+     "description": "Une note par temps. La corde change parfois au milieu de la mesure.",
+     "alphaTex": "\\title \"Ode à la joie\"\n\\tempo 66\n.\n\\track \"Basse\"\n\\staff {tabs score}\n\\tuning G2 D2 A1 E1\n\\instrument 33\n\\section \"Intro\" r.1{txt \"D\"} | r.1{txt \"A7\"} | \\section \"Première fois\" 0.2.4{txt \"D\"} 0.2.4 0.2.4 0.2.4 | 0.3.4{txt \"A7\"} 0.3.4 0.3.4 0.3.4 | 0.2.4{txt \"D\"} 0.2.4 0.2.4 0.2.4 | 0.2.4{txt \"D A7\"} 0.2.4 0.3.4 0.3.4 | 0.2.4{txt \"D\"} 0.2.4 0.2.4 0.2.4 | 0.3.4{txt \"A7\"} 0.3.4 0.3.4 0.3.4 | 0.2.4{txt \"D\"} 0.2.4 0.2.4 0.2.4 | 0.3.4{txt \"A7 D\"} 0.3.4 0.2.4 0.2.4 | 0.3.4{txt \"A7 D\"} 0.3.4 0.2.4 0.2.4 | 0.3.4{txt \"A7 D\"} 0.3.4 0.2.4 0.2.4 | 0.3.4{txt \"A7 D\"} 0.3.4 0.2.4 0.2.4 | 0.4.4{txt \"E7 A\"} 0.4.4 0.3.4 0.3.4 | 0.2.4{txt \"D\"} 0.2.4 0.2.4 0.2.4 | 0.3.4{txt \"A7\"} 0.3.4 0.3.4 0.3.4 | 0.2.4{txt \"D\"} 0.2.4 0.2.4 0.2.4 | 0.3.4{txt \"A7 D\"} 0.3.4 0.2.4 0.2.4 | \\section \"Deuxième fois\" 0.2.4{txt \"D\"} 0.2.4 0.2.4 0.2.4 | 0.3.4{txt \"A7\"} 0.3.4 0.3.4 0.3.4 | 0.2.4{txt \"D\"} 0.2.4 0.2.4 0.2.4 | 0.2.4{txt \"D A7\"} 0.2.4 0.3.4 0.3.4 | 0.2.4{txt \"D\"} 0.2.4 0.2.4 0.2.4 | 0.3.4{txt \"A7\"} 0.3.4 0.3.4 0.3.4 | 0.2.4{txt \"D\"} 0.2.4 0.2.4 0.2.4 | 0.3.4{txt \"A7 D\"} 0.3.4 0.2.4 0.2.4 | 0.3.4{txt \"A7 D\"} 0.3.4 0.2.4 0.2.4 | 0.3.4{txt \"A7 D\"} 0.3.4 0.2.4 0.2.4 | 0.3.4{txt \"A7 D\"} 0.3.4 0.2.4 0.2.4 | 0.4.4{txt \"E7 A\"} 0.4.4 0.3.4 0.3.4 | 0.2.4{txt \"D\"} 0.2.4 0.2.4 0.2.4 | 0.3.4{txt \"A7\"} 0.3.4 0.3.4 0.3.4 | 0.2.4{txt \"D\"} 0.2.4 0.2.4 0.2.4 | 0.3.4{txt \"A7 D\"} 0.3.4 0.2.4 0.2.4 | \\section \"Fin\" 0.2.1{txt \"D\"}\n\\track \"Accords\"\n\\staff {score}\n\\tuning piano\n\\instrument 18\n(D3 F#3 A3).1 | (E3 G3 C#4).1 | (D3 F#3 A3).1 | (E3 G3 C#4).1 | (D3 F#3 A3).1 | (D3 F#3 A3).2 (E3 G3 C#4).2 | (D3 F#3 A3).1 | (E3 G3 C#4).1 | (D3 F#3 A3).1 | (E3 G3 C#4).2 (D3 F#3 A3).2 | (E3 G3 C#4).2 (D3 F#3 A3).2 | (E3 G3 C#4).2 (D3 F#3 A3).2 | (E3 G3 C#4).2 (D3 F#3 A3).2 | (E3 G#3 D4).2 (E3 A3 C#4).2 | (D3 F#3 A3).1 | (E3 G3 C#4).1 | (D3 F#3 A3).1 | (E3 G3 C#4).2 (D3 F#3 A3).2 | (D3 F#3 A3).1 | (E3 G3 C#4).1 | (D3 F#3 A3).1 | (D3 F#3 A3).2 (E3 G3 C#4).2 | (D3 F#3 A3).1 | (E3 G3 C#4).1 | (D3 F#3 A3).1 | (E3 G3 C#4).2 (D3 F#3 A3).2 | (E3 G3 C#4).2 (D3 F#3 A3).2 | (E3 G3 C#4).2 (D3 F#3 A3).2 | (E3 G3 C#4).2 (D3 F#3 A3).2 | (E3 G#3 D4).2 (E3 A3 C#4).2 | (D3 F#3 A3).1 | (E3 G3 C#4).1 | (D3 F#3 A3).1 | (E3 G3 C#4).2 (D3 F#3 A3).2 | (D3 F#3 A3).1\n\\track \"Mélodie\"\n\\staff {score}\n\\tuning piano\n\\instrument 29\nr.1 | r.1 | F#4.4 F#4.4 G4.4 A4.4 | A4.4 G4.4 F#4.4 E4.4 | D4.4 D4.4 E4.4 F#4.4 | F#4.4{d} E4.8 E4.2 | F#4.4 F#4.4 G4.4 A4.4 | A4.4 G4.4 F#4.4 E4.4 | D4.4 D4.4 E4.4 F#4.4 | E4.4{d} D4.8 D4.2 | E4.4 E4.4 F#4.4 D4.4 | E4.4 F#4.8 G4.8 F#4.4 D4.4 | E4.4 F#4.8 G4.8 F#4.4 E4.4 | D4.4 E4.4 A3.2 | F#4.4 F#4.4 G4.4 A4.4 | A4.4 G4.4 F#4.4 E4.4 | D4.4 D4.4 E4.4 F#4.4 | E4.4{d} D4.8 D4.2 | F#4.4 F#4.4 G4.4 A4.4 | A4.4 G4.4 F#4.4 E4.4 | D4.4 D4.4 E4.4 F#4.4 | F#4.4{d} E4.8 E4.2 | F#4.4 F#4.4 G4.4 A4.4 | A4.4 G4.4 F#4.4 E4.4 | D4.4 D4.4 E4.4 F#4.4 | E4.4{d} D4.8 D4.2 | E4.4 E4.4 F#4.4 D4.4 | E4.4 F#4.8 G4.8 F#4.4 D4.4 | E4.4 F#4.8 G4.8 F#4.4 E4.4 | D4.4 E4.4 A3.2 | F#4.4 F#4.4 G4.4 A4.4 | A4.4 G4.4 F#4.4 E4.4 | D4.4 D4.4 E4.4 F#4.4 | E4.4{d} D4.8 D4.2 | D4.1\n\\track \"Batterie\"\n\\staff {score}\n\\instrument percussion\n\\articulation defaults\n(KickHit CrashHighHit).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit CrashHighHit).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit CrashHighHit).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 | (KickHit CrashHighHit).1",
+     "paliers": [
+      66,
+      72,
+      78,
+      84
+     ]
+    }
+   ]
+  },
+  {
+   "id": "air-saints",
+   "nom": "When the Saints",
+   "origine": "air traditionnel américain",
+   "style": "jazz",
+   "depuis": "S01-J2",
+   "bref": "Un air de fanfare de La Nouvelle-Orléans, joué par une trompette. Ta basse marche tranquillement, sur les cordes à vide.",
+   "basse": "Écrite pour ce cours. La mélodie est celle de l’air.",
+   "erreur": "Entrer trop tôt : la trompette commence seule",
+   "remede": "Compte les deux premières mesures. Tu entres quand elle arrive sur sa longue note.",
+   "versions": [
+    {
+     "id": "simple",
+     "title": "L’air entier, version simple",
+     "description": "Une note longue par mesure. Trois cordes : Ré, Sol et La.",
+     "alphaTex": "\\title \"When the Saints\"\n\\tempo 76\n.\n\\track \"Basse\"\n\\staff {tabs score}\n\\tuning G2 D2 A1 E1\n\\instrument 33\n\\section \"Intro\" r.1{txt \"D\"} | r.1{txt \"D\"} | \\section \"Première fois\" 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | 0.3.1{txt \"A7\"} | 0.3.1{txt \"A7\"} | 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | 0.1.1{txt \"G\"} | 0.1.1{txt \"G\"} | 0.2.1{txt \"D\"} | 0.2.2{txt \"D A7\"} 0.3.2 | 0.2.1{txt \"D\"} | 0.3.1{txt \"A7\"} | \\section \"Deuxième fois\" 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | 0.3.1{txt \"A7\"} | 0.3.1{txt \"A7\"} | 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | 0.1.1{txt \"G\"} | 0.1.1{txt \"G\"} | 0.2.1{txt \"D\"} | 0.2.2{txt \"D A7\"} 0.3.2 | 0.2.1{txt \"D\"} | \\section \"Fin\" 0.2.1{txt \"D\"}\n\\track \"Accords\"\n\\staff {score}\n\\tuning piano\n\\instrument 0\n(D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (E3 G3 C#4).4 (E3 G3 C#4).4 (E3 G3 C#4).4 (E3 G3 C#4).4 | (E3 G3 C#4).4 (E3 G3 C#4).4 (E3 G3 C#4).4 (E3 G3 C#4).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 G3 B3).4 (D3 G3 B3).4 (D3 G3 B3).4 (D3 G3 B3).4 | (D3 G3 B3).4 (D3 G3 B3).4 (D3 G3 B3).4 (D3 G3 B3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).2 (E3 G3 C#4).2 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (E3 G3 C#4).4 (E3 G3 C#4).4 (E3 G3 C#4).4 (E3 G3 C#4).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (E3 G3 C#4).4 (E3 G3 C#4).4 (E3 G3 C#4).4 (E3 G3 C#4).4 | (E3 G3 C#4).4 (E3 G3 C#4).4 (E3 G3 C#4).4 (E3 G3 C#4).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 G3 B3).4 (D3 G3 B3).4 (D3 G3 B3).4 (D3 G3 B3).4 | (D3 G3 B3).4 (D3 G3 B3).4 (D3 G3 B3).4 (D3 G3 B3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).2 (E3 G3 C#4).2 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).1\n\\track \"Mélodie\"\n\\staff {score}\n\\tuning piano\n\\instrument 56\nr.1 | r.4 D4.4 F#4.4 G4.4 | A4.1 | r.4 D4.4 F#4.4 G4.4 | A4.1 | r.4 D4.4 F#4.4 G4.4 | A4.2 F#4.2 | D4.2 F#4.2 | E4.1 | r.4 F#4.4 F#4.4 E4.4 | D4.2{d} D4.4 | F#4.4 A4.4 A4.4 A4.4 | G4.1 | r.2 F#4.4 G4.4 | A4.2 F#4.2 | D4.2 E4.2 | D4.1 | r.4 D4.4 F#4.4 G4.4 | A4.1 | r.4 D4.4 F#4.4 G4.4 | A4.1 | r.4 D4.4 F#4.4 G4.4 | A4.2 F#4.2 | D4.2 F#4.2 | E4.1 | r.4 F#4.4 F#4.4 E4.4 | D4.2{d} D4.4 | F#4.4 A4.4 A4.4 A4.4 | G4.1 | r.2 F#4.4 G4.4 | A4.2 F#4.2 | D4.2 E4.2 | D4.1 | D4.1\n\\track \"Batterie\"\n\\staff {score}\n\\instrument percussion\n\\articulation defaults\n(KickHit CrashHighHit).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit CrashHighHit).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit CrashHighHit).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit CrashHighHit).1",
+     "paliers": [
+      76,
+      88,
+      100,
+      112
+     ]
+    },
+    {
+     "id": "entier",
+     "title": "L’air entier, version complète",
+     "description": "Deux notes par mesure : la basse « marche » en changeant de corde.",
+     "alphaTex": "\\title \"When the Saints\"\n\\tempo 76\n.\n\\track \"Basse\"\n\\staff {tabs score}\n\\tuning G2 D2 A1 E1\n\\instrument 33\n\\section \"Intro\" r.1{txt \"D\"} | r.1{txt \"D\"} | \\section \"Première fois\" 0.2.2{txt \"D\"} 0.3.2 | 0.2.2{txt \"D\"} 0.3.2 | 0.2.2{txt \"D\"} 0.3.2 | 0.2.2{txt \"D\"} 0.3.2 | 0.2.2{txt \"D\"} 0.3.2 | 0.2.2{txt \"D\"} 0.3.2 | 0.3.2{txt \"A7\"} 0.4.2 | 0.3.2{txt \"A7\"} 0.4.2 | 0.2.2{txt \"D\"} 0.3.2 | 0.2.2{txt \"D\"} 0.3.2 | 0.1.2{txt \"G\"} 0.2.2 | 0.1.2{txt \"G\"} 0.2.2 | 0.2.2{txt \"D\"} 0.3.2 | 0.2.2{txt \"D A7\"} 0.3.2 | 0.2.2{txt \"D\"} 0.3.2 | 0.3.2{txt \"A7\"} 0.4.2 | \\section \"Deuxième fois\" 0.2.2{txt \"D\"} 0.3.2 | 0.2.2{txt \"D\"} 0.3.2 | 0.2.2{txt \"D\"} 0.3.2 | 0.2.2{txt \"D\"} 0.3.2 | 0.2.2{txt \"D\"} 0.3.2 | 0.2.2{txt \"D\"} 0.3.2 | 0.3.2{txt \"A7\"} 0.4.2 | 0.3.2{txt \"A7\"} 0.4.2 | 0.2.2{txt \"D\"} 0.3.2 | 0.2.2{txt \"D\"} 0.3.2 | 0.1.2{txt \"G\"} 0.2.2 | 0.1.2{txt \"G\"} 0.2.2 | 0.2.2{txt \"D\"} 0.3.2 | 0.2.2{txt \"D A7\"} 0.3.2 | 0.2.2{txt \"D\"} 0.3.2 | \\section \"Fin\" 0.2.1{txt \"D\"}\n\\track \"Accords\"\n\\staff {score}\n\\tuning piano\n\\instrument 0\n(D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (E3 G3 C#4).4 (E3 G3 C#4).4 (E3 G3 C#4).4 (E3 G3 C#4).4 | (E3 G3 C#4).4 (E3 G3 C#4).4 (E3 G3 C#4).4 (E3 G3 C#4).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 G3 B3).4 (D3 G3 B3).4 (D3 G3 B3).4 (D3 G3 B3).4 | (D3 G3 B3).4 (D3 G3 B3).4 (D3 G3 B3).4 (D3 G3 B3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).2 (E3 G3 C#4).2 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (E3 G3 C#4).4 (E3 G3 C#4).4 (E3 G3 C#4).4 (E3 G3 C#4).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (E3 G3 C#4).4 (E3 G3 C#4).4 (E3 G3 C#4).4 (E3 G3 C#4).4 | (E3 G3 C#4).4 (E3 G3 C#4).4 (E3 G3 C#4).4 (E3 G3 C#4).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 G3 B3).4 (D3 G3 B3).4 (D3 G3 B3).4 (D3 G3 B3).4 | (D3 G3 B3).4 (D3 G3 B3).4 (D3 G3 B3).4 (D3 G3 B3).4 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).2 (E3 G3 C#4).2 | (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 (D3 F#3 A3).4 | (D3 F#3 A3).1\n\\track \"Mélodie\"\n\\staff {score}\n\\tuning piano\n\\instrument 56\nr.1 | r.4 D4.4 F#4.4 G4.4 | A4.1 | r.4 D4.4 F#4.4 G4.4 | A4.1 | r.4 D4.4 F#4.4 G4.4 | A4.2 F#4.2 | D4.2 F#4.2 | E4.1 | r.4 F#4.4 F#4.4 E4.4 | D4.2{d} D4.4 | F#4.4 A4.4 A4.4 A4.4 | G4.1 | r.2 F#4.4 G4.4 | A4.2 F#4.2 | D4.2 E4.2 | D4.1 | r.4 D4.4 F#4.4 G4.4 | A4.1 | r.4 D4.4 F#4.4 G4.4 | A4.1 | r.4 D4.4 F#4.4 G4.4 | A4.2 F#4.2 | D4.2 F#4.2 | E4.1 | r.4 F#4.4 F#4.4 E4.4 | D4.2{d} D4.4 | F#4.4 A4.4 A4.4 A4.4 | G4.1 | r.2 F#4.4 G4.4 | A4.2 F#4.2 | D4.2 E4.2 | D4.1 | D4.1\n\\track \"Batterie\"\n\\staff {score}\n\\instrument percussion\n\\articulation defaults\n(KickHit CrashHighHit).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit CrashHighHit).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit CrashHighHit).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (KickHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} (SnareHit HiHatClosed).4{tu 3} HiHatClosed.8{tu 3} | (KickHit CrashHighHit).1",
+     "paliers": [
+      76,
+      88,
+      100,
+      112
+     ]
+    }
+   ]
+  },
+  {
+   "id": "air-jacques",
+   "nom": "Frère Jacques",
+   "origine": "canon français du XVIIIe siècle",
+   "style": "reggae",
+   "depuis": "S01-J1",
+   "bref": "Tu joues « ding, daing, dong » du début à la fin : Ré, La, Ré. Ce sont les vraies notes de l’air. Pendant ce temps, les autres chantent, puis se répondent en canon.",
+   "basse": "Les notes de « ding, daing, dong », répétées.",
+   "erreur": "Perdre ton motif quand la deuxième voix entre",
+   "remede": "Chante « ding, daing, dong » dans ta tête : il ne change jamais.",
+   "versions": [
+    {
+     "id": "simple",
+     "title": "L’air entier, version simple",
+     "description": "Un seul Ré, long, à chaque mesure.",
+     "alphaTex": "\\title \"Frère Jacques\"\n\\tempo 66\n.\n\\track \"Basse\"\n\\staff {tabs score}\n\\tuning G2 D2 A1 E1\n\\instrument 33\n\\section \"Tu commences\" 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | \\section \"L’air\" 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | \\section \"En canon\" 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | 0.2.1{txt \"D\"} | \\section \"Fin\" 0.2.1{txt \"D\"}\n\\track \"Accords\"\n\\staff {score}\n\\tuning piano\n\\instrument 16\nr.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | (D3 F#3 A3).1\n\\track \"Mélodie\"\n\\staff {score}\n\\tuning piano\n\\instrument 73\nr.1 | r.1 | D4.4 E4.4 F#4.4 D4.4 | D4.4 E4.4 F#4.4 D4.4 | F#4.4 G4.4 A4.2 | F#4.4 G4.4 A4.2 | A4.8 B4.8 A4.8 G4.8 F#4.4 D4.4 | A4.8 B4.8 A4.8 G4.8 F#4.4 D4.4 | D4.4 A3.4 D4.2 | D4.4 A3.4 D4.2 | D4.4 E4.4 F#4.4 D4.4 | D4.4 E4.4 F#4.4 D4.4 | F#4.4 G4.4 A4.2 | F#4.4 G4.4 A4.2 | A4.8 B4.8 A4.8 G4.8 F#4.4 D4.4 | A4.8 B4.8 A4.8 G4.8 F#4.4 D4.4 | D4.4 A3.4 D4.2 | D4.4 A3.4 D4.2 | r.1 | r.1 | D4.1\n\\track \"Deuxième voix\"\n\\staff {score}\n\\tuning piano\n\\instrument 71\nr.1 | r.1 | r.1 | r.1 | r.1 | r.1 | r.1 | r.1 | r.1 | r.1 | r.1 | r.1 | D4.4 E4.4 F#4.4 D4.4 | D4.4 E4.4 F#4.4 D4.4 | F#4.4 G4.4 A4.2 | F#4.4 G4.4 A4.2 | A4.8 B4.8 A4.8 G4.8 F#4.4 D4.4 | A4.8 B4.8 A4.8 G4.8 F#4.4 D4.4 | D4.4 A3.4 D4.2 | D4.4 A3.4 D4.2 | F#4.1\n\\track \"Batterie\"\n\\staff {score}\n\\instrument percussion\n\\articulation defaults\nCrashHighHit.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | CrashHighHit.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | CrashHighHit.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | (KickHit CrashHighHit).1",
+     "paliers": [
+      66,
+      74,
+      82,
+      90
+     ]
+    },
+    {
+     "id": "entier",
+     "title": "L’air entier, version complète",
+     "description": "« Ding, daing, dong » : deux notes courtes, une longue.",
+     "alphaTex": "\\title \"Frère Jacques\"\n\\tempo 66\n.\n\\track \"Basse\"\n\\staff {tabs score}\n\\tuning G2 D2 A1 E1\n\\instrument 33\n\\section \"Tu commences\" 0.2.4{txt \"D\"} 0.3.4 0.2.2 | 0.2.4{txt \"D\"} 0.3.4 0.2.2 | \\section \"L’air\" 0.2.4{txt \"D\"} 0.3.4 0.2.2 | 0.2.4{txt \"D\"} 0.3.4 0.2.2 | 0.2.4{txt \"D\"} 0.3.4 0.2.2 | 0.2.4{txt \"D\"} 0.3.4 0.2.2 | 0.2.4{txt \"D\"} 0.3.4 0.2.2 | 0.2.4{txt \"D\"} 0.3.4 0.2.2 | 0.2.4{txt \"D\"} 0.3.4 0.2.2 | 0.2.4{txt \"D\"} 0.3.4 0.2.2 | \\section \"En canon\" 0.2.4{txt \"D\"} 0.3.4 0.2.2 | 0.2.4{txt \"D\"} 0.3.4 0.2.2 | 0.2.4{txt \"D\"} 0.3.4 0.2.2 | 0.2.4{txt \"D\"} 0.3.4 0.2.2 | 0.2.4{txt \"D\"} 0.3.4 0.2.2 | 0.2.4{txt \"D\"} 0.3.4 0.2.2 | 0.2.4{txt \"D\"} 0.3.4 0.2.2 | 0.2.4{txt \"D\"} 0.3.4 0.2.2 | 0.2.4{txt \"D\"} 0.3.4 0.2.2 | 0.2.4{txt \"D\"} 0.3.4 0.2.2 | \\section \"Fin\" 0.2.1{txt \"D\"}\n\\track \"Accords\"\n\\staff {score}\n\\tuning piano\n\\instrument 16\nr.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 r.8 (D3 F#3 A3).8 | (D3 F#3 A3).1\n\\track \"Mélodie\"\n\\staff {score}\n\\tuning piano\n\\instrument 73\nr.1 | r.1 | D4.4 E4.4 F#4.4 D4.4 | D4.4 E4.4 F#4.4 D4.4 | F#4.4 G4.4 A4.2 | F#4.4 G4.4 A4.2 | A4.8 B4.8 A4.8 G4.8 F#4.4 D4.4 | A4.8 B4.8 A4.8 G4.8 F#4.4 D4.4 | D4.4 A3.4 D4.2 | D4.4 A3.4 D4.2 | D4.4 E4.4 F#4.4 D4.4 | D4.4 E4.4 F#4.4 D4.4 | F#4.4 G4.4 A4.2 | F#4.4 G4.4 A4.2 | A4.8 B4.8 A4.8 G4.8 F#4.4 D4.4 | A4.8 B4.8 A4.8 G4.8 F#4.4 D4.4 | D4.4 A3.4 D4.2 | D4.4 A3.4 D4.2 | r.1 | r.1 | D4.1\n\\track \"Deuxième voix\"\n\\staff {score}\n\\tuning piano\n\\instrument 71\nr.1 | r.1 | r.1 | r.1 | r.1 | r.1 | r.1 | r.1 | r.1 | r.1 | r.1 | r.1 | D4.4 E4.4 F#4.4 D4.4 | D4.4 E4.4 F#4.4 D4.4 | F#4.4 G4.4 A4.2 | F#4.4 G4.4 A4.2 | A4.8 B4.8 A4.8 G4.8 F#4.4 D4.4 | A4.8 B4.8 A4.8 G4.8 F#4.4 D4.4 | D4.4 A3.4 D4.2 | D4.4 A3.4 D4.2 | F#4.1\n\\track \"Batterie\"\n\\staff {score}\n\\instrument percussion\n\\articulation defaults\nCrashHighHit.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | CrashHighHit.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | CrashHighHit.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 HiHatClosed.8 HiHatClosed.8 (KickHit SnareSideStick HiHatClosed).8 HiHatClosed.8 | (KickHit CrashHighHit).1",
+     "paliers": [
+      66,
+      74,
+      82,
+      90
+     ]
+    }
+   ]
+  }
+ ],
  "weeks": [
   {
    "semaine": 1,
@@ -27573,7 +27686,7 @@
       "J’ai joué « Le réveil du coq » en entier, au moins en version simple",
       "Mes notes longues ont duré jusqu’à la suivante"
      ],
-     "application": "Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.",
+     "application": "Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.",
      "variantes": {
       "facile": "Joue une seule mesure en boucle, puis ajoute la suivante.",
       "difficile": "Joue de mémoire, avec le clic seulement sur les temps 2 et 4 (ouvre les réglages, à droite de « Métronome », puis « Le clic tombe sur »)."
@@ -30596,7 +30709,7 @@
       "J’ai joué « La ronde des poules » en entier, au moins en version simple",
       "J’ai gardé un doigt par case dans tout le morceau"
      ],
-     "application": "Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.",
+     "application": "Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.",
      "variantes": {
       "facile": "Joue une seule mesure en boucle, puis ajoute la suivante.",
       "difficile": "Joue de mémoire, avec le clic seulement sur les temps 2 et 4 (ouvre les réglages, à droite de « Métronome », puis « Le clic tombe sur »)."
@@ -34214,7 +34327,7 @@
       "J’ai joué « La route du village » en entier, au moins en version simple",
       "Le tempo n’a pas bougé quand le refrain est arrivé"
      ],
-     "application": "Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.",
+     "application": "Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.",
      "variantes": {
       "facile": "Joue une seule mesure en boucle, puis ajoute la suivante.",
       "difficile": "Joue de mémoire, avec le clic seulement sur les temps 2 et 4 (ouvre les réglages, à droite de « Métronome », puis « Le clic tombe sur »)."
@@ -37526,7 +37639,7 @@
       "J’ai joué « Place du marché » en entier, au moins en version simple",
       "J’ai joué quinte et octave sans regarder mes doigts"
      ],
-     "application": "Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.",
+     "application": "Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.",
      "variantes": {
       "facile": "Joue une seule mesure en boucle, puis ajoute la suivante.",
       "difficile": "Joue de mémoire, avec le clic seulement sur les temps 2 et 4 (ouvre les réglages, à droite de « Métronome », puis « Le clic tombe sur »)."
@@ -41279,7 +41392,7 @@
       "J’ai joué « Renard en vue » en entier, au moins en version simple",
       "J’ai reconnu la gamme dans le riff du morceau"
      ],
-     "application": "Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.",
+     "application": "Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.",
      "variantes": {
       "facile": "Joue une seule mesure en boucle, puis ajoute la suivante.",
       "difficile": "Joue de mémoire, avec le clic seulement sur les temps 2 et 4 (ouvre les réglages, à droite de « Métronome », puis « Le clic tombe sur »)."
@@ -45638,7 +45751,7 @@
       "J’ai joué « Soleil sur la mare » en entier, au moins en version simple",
       "J’ai dit le nom de la note en changeant de case"
      ],
-     "application": "Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.",
+     "application": "Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.",
      "variantes": {
       "facile": "Joue une seule mesure en boucle, puis ajoute la suivante.",
       "difficile": "Joue de mémoire, avec le clic seulement sur les temps 2 et 4 (ouvre les réglages, à droite de « Métronome », puis « Le clic tombe sur »)."
@@ -50710,7 +50823,7 @@
       "J’ai joué « Pas de velours » en entier, au moins en version simple",
       "Après chaque trou, ma note du temps 4 est tombée avec la caisse claire, le tambour sec"
      ],
-     "application": "Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.",
+     "application": "Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.",
      "variantes": {
       "facile": "Joue une seule mesure en boucle, puis ajoute la suivante.",
       "difficile": "Joue de mémoire, avec le clic seulement sur les temps 2 et 4 (ouvre les réglages, à droite de « Métronome », puis « Le clic tombe sur »)."
@@ -54414,7 +54527,7 @@
       "J’ai joué « Blues de la basse-cour » en entier, au moins en version simple",
       "J’ai retrouvé le La de la mesure 5 à chaque grille"
      ],
-     "application": "Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.",
+     "application": "Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.",
      "variantes": {
       "facile": "Joue une seule mesure en boucle, puis ajoute la suivante.",
       "difficile": "Joue de mémoire, avec le clic seulement sur les temps 2 et 4 (ouvre les réglages, à droite de « Métronome », puis « Le clic tombe sur »)."
@@ -58690,7 +58803,7 @@
       "J’ai joué « Plumes au vent » en entier, au moins en version simple",
       "J’ai tenu les notes longues jusqu’au bout"
      ],
-     "application": "Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.",
+     "application": "Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.",
      "variantes": {
       "facile": "Joue une seule mesure en boucle, puis ajoute la suivante.",
       "difficile": "Joue de mémoire, avec le clic seulement sur les temps 2 et 4 (ouvre les réglages, à droite de « Métronome », puis « Le clic tombe sur »)."
@@ -62156,7 +62269,7 @@
       "J’ai joué « La valse des canards » en entier, au moins en version simple",
       "J’ai compté à trois du début à la fin"
      ],
-     "application": "Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.",
+     "application": "Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.",
      "variantes": {
       "facile": "Joue une seule mesure en boucle, puis ajoute la suivante.",
       "difficile": "Joue de mémoire, avec le clic seulement sur les temps 2 et 4 (ouvre les réglages, à droite de « Métronome », puis « Le clic tombe sur »)."
@@ -65520,7 +65633,7 @@
       "J’ai joué « Trois grains de maïs » en entier, au moins en version simple",
       "J’ai dit « majeur » ou « mineur » avant chaque accord du couplet"
      ],
-     "application": "Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.",
+     "application": "Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.",
      "variantes": {
       "facile": "Joue une seule mesure en boucle, puis ajoute la suivante.",
       "difficile": "Joue de mémoire, avec le clic seulement sur les temps 2 et 4 (ouvre les réglages, à droite de « Métronome », puis « Le clic tombe sur »)."
@@ -69004,7 +69117,7 @@
       "J’ai joué « Le vieux tracteur » en entier, au moins en version simple",
       "J’ai préparé chaque changement d’accord à l’avance"
      ],
-     "application": "Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.",
+     "application": "Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.",
      "variantes": {
       "facile": "Joue une seule mesure en boucle, puis ajoute la suivante.",
       "difficile": "Joue de mémoire, avec le clic seulement sur les temps 2 et 4 (ouvre les réglages, à droite de « Métronome », puis « Le clic tombe sur »)."
@@ -74250,7 +74363,7 @@
       "J’ai joué « Minuit à la ferme » en entier, au moins en version simple",
       "J’ai retrouvé le shuffle juste après les triolets"
      ],
-     "application": "Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.",
+     "application": "Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.",
      "variantes": {
       "facile": "Joue une seule mesure en boucle, puis ajoute la suivante.",
       "difficile": "Joue de mémoire, avec le clic seulement sur les temps 2 et 4 (ouvre les réglages, à droite de « Métronome », puis « Le clic tombe sur »)."
@@ -79571,7 +79684,7 @@
       "J’ai joué « Funk à plumes » en entier, au moins en version simple",
       "J’ai laissé les silences vides, même dans la partie basse et batterie"
      ],
-     "application": "Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.",
+     "application": "Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.",
      "variantes": {
       "facile": "Joue une seule mesure en boucle, puis ajoute la suivante.",
       "difficile": "Joue de mémoire, avec le clic seulement sur les temps 2 et 4 (ouvre les réglages, à droite de « Métronome », puis « Le clic tombe sur »)."
@@ -83487,7 +83600,7 @@
       "J’ai joué « Le chat du toit » en entier, au moins en version simple",
       "J’ai joué le riff avec liaisons, puis sans, au même tempo"
      ],
-     "application": "Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.",
+     "application": "Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.",
      "variantes": {
       "facile": "Joue une seule mesure en boucle, puis ajoute la suivante.",
       "difficile": "Joue de mémoire, avec le clic seulement sur les temps 2 et 4 (ouvre les réglages, à droite de « Métronome », puis « Le clic tombe sur »)."
@@ -89195,7 +89308,7 @@
       "J’ai joué « La charge du bélier » en entier, au moins en version simple",
       "J’ai relâché la main dans la partie calme"
      ],
-     "application": "Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.",
+     "application": "Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.",
      "variantes": {
       "facile": "Joue une seule mesure en boucle, puis ajoute la suivante.",
       "difficile": "Joue de mémoire, avec le clic seulement sur les temps 2 et 4 (ouvre les réglages, à droite de « Métronome », puis « Le clic tombe sur »)."
@@ -93771,7 +93884,7 @@
       "J’ai joué « Sieste au poulailler » en entier, au moins en version simple",
       "J’ai laissé le temps 1 vide dans tout le couplet"
      ],
-     "application": "Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.",
+     "application": "Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.",
      "variantes": {
       "facile": "Joue une seule mesure en boucle, puis ajoute la suivante.",
       "difficile": "Joue de mémoire, avec le clic seulement sur les temps 2 et 4 (ouvre les réglages, à droite de « Métronome », puis « Le clic tombe sur »)."
@@ -98202,7 +98315,7 @@
       "J’ai joué « Bal sous la halle » en entier, au moins en version simple",
       "J’ai dit le nom de chaque partie en y entrant"
      ],
-     "application": "Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.",
+     "application": "Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.",
      "variantes": {
       "facile": "Joue une seule mesure en boucle, puis ajoute la suivante.",
       "difficile": "Joue de mémoire, avec le clic seulement sur les temps 2 et 4 (ouvre les réglages, à droite de « Métronome », puis « Le clic tombe sur »)."
@@ -103660,7 +103773,7 @@
       "J’ai joué « Nuit au perchoir » en entier, au moins en version simple",
       "Ma petite note est tombée avec la grosse caisse"
      ],
-     "application": "Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.",
+     "application": "Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.",
      "variantes": {
       "facile": "Joue une seule mesure en boucle, puis ajoute la suivante.",
       "difficile": "Joue de mémoire, avec le clic seulement sur les temps 2 et 4 (ouvre les réglages, à droite de « Métronome », puis « Le clic tombe sur »)."
@@ -107717,7 +107830,7 @@
       "J’ai joué « Berceuse du hérisson » en entier, au moins en version simple",
       "J’ai trouvé au moins trois notes de basse avant de les lire"
      ],
-     "application": "Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.",
+     "application": "Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.",
      "variantes": {
       "facile": "Joue une seule mesure en boucle, puis ajoute la suivante.",
       "difficile": "Joue de mémoire, avec le clic seulement sur les temps 2 et 4 (ouvre les réglages, à droite de « Métronome », puis « Le clic tombe sur »)."
@@ -111915,7 +112028,7 @@
       "J’ai joué « Une marche plus haut » en entier, au moins en version simple",
       "J’ai préparé la nouvelle position avant le changement"
      ],
-     "application": "Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.",
+     "application": "Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.",
      "variantes": {
       "facile": "Joue une seule mesure en boucle, puis ajoute la suivante.",
       "difficile": "Joue de mémoire, avec le clic seulement sur les temps 2 et 4 (ouvre les réglages, à droite de « Métronome », puis « Le clic tombe sur »)."
@@ -116243,7 +116356,7 @@
       "J’ai joué « Samedi au marché » en entier, au moins en version simple",
       "Je sais dire quelles notes du fill sont dans l’accord"
      ],
-     "application": "Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.",
+     "application": "Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.",
      "variantes": {
       "facile": "Joue une seule mesure en boucle, puis ajoute la suivante.",
       "difficile": "Joue de mémoire, avec le clic seulement sur les temps 2 et 4 (ouvre les réglages, à droite de « Métronome », puis « Le clic tombe sur »)."
@@ -118947,7 +119060,7 @@
       "titre": "Open Music Theory — formes pop/rock",
       "url": "https://openmusictheory.github.io/popRockForm-containers"
      },
-     "chanson": "Jour 2, les fondamentales. Joue ta chanson en version simple, du début à la fin, sans t’arrêter.",
+     "chanson": "Jour 2, les fondamentales. Joue seulement la première note de chaque mesure, du début à la fin, sans t’arrêter.",
      "galluTip": null,
      "guidee": {
       "aujourdhui": "Jour des fondamentales. Tu joues toute ta chanson avec une seule note par accord, sans jamais t’arrêter.",
@@ -120646,7 +120759,7 @@
       "J’ai joué « Le dernier tramway » en entier, au moins en version simple",
       "J’ai isolé au moins un passage, puis je l’ai replacé"
      ],
-     "application": "Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.",
+     "application": "Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.",
      "variantes": {
       "facile": "Joue une seule mesure en boucle, puis ajoute la suivante.",
       "difficile": "Joue de mémoire, avec le clic seulement sur les temps 2 et 4 (ouvre les réglages, à droite de « Métronome », puis « Le clic tombe sur »)."
@@ -125615,7 +125728,7 @@
       "J’ai joué « Dimanche en fête » en entier, au moins en version simple",
       "On entend la différence entre mon rock et ma soul"
      ],
-     "application": "Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.",
+     "application": "Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.",
      "variantes": {
       "facile": "Joue une seule mesure en boucle, puis ajoute la suivante.",
       "difficile": "Joue de mémoire, avec le clic seulement sur les temps 2 et 4 (ouvre les réglages, à droite de « Métronome », puis « Le clic tombe sur »)."
@@ -129708,7 +129821,7 @@
       "J’ai joué « À toi de jouer » en entier, au moins en version simple",
       "J’ai joué une ligne à moi sur une partie du morceau"
      ],
-     "application": "Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.",
+     "application": "Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.",
      "variantes": {
       "facile": "Joue une seule mesure en boucle, puis ajoute la suivante.",
       "difficile": "Joue de mémoire, avec le clic seulement sur les temps 2 et 4 (ouvre les réglages, à droite de « Métronome », puis « Le clic tombe sur »)."
@@ -135092,7 +135205,7 @@
       "J’ai joué « Le dernier bal » en entier, au moins en version simple",
       "J’ai joué debout, avec un début et une fin nets"
      ],
-     "application": "Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.",
+     "application": "Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.",
      "variantes": {
       "facile": "Joue une seule mesure en boucle, puis ajoute la suivante.",
       "difficile": "Joue de mémoire, avec le clic seulement sur les temps 2 et 4 (ouvre les réglages, à droite de « Métronome », puis « Le clic tombe sur »)."

@@ -344,7 +344,7 @@ test('slap : le pouce sur les graves, l’index sur les aigus, et chaque mesure 
 
 test('parcours libres : chaque exercice est juste, et la progression se suit', () => {
   const paths = practicePaths(dataset);
-  assert.deepEqual(paths.map((p) => [p.id, stepsOf(p).length]), [['rythme', 48], ['gammes', 16], ['technique', 30], ['slap', 22], ['morceaux', 26]]);
+  assert.deepEqual(paths.map((p) => [p.id, stepsOf(p).length]), [['rythme', 48], ['gammes', 16], ['technique', 30], ['slap', 22], ['morceaux', 29]]);
   const ids = paths.flatMap((p) => stepsOf(p).flatMap((s) => [s.id, ...s.exercices.map((e) => e.id)]));
   assert.equal(new Set(ids).size, ids.length);
   for (const p of paths) for (const s of stepsOf(p)) {
@@ -1302,7 +1302,7 @@ test('morceaux : des formes, des sons et des vitesses variés', () => {
 });
 
 test('page Morceaux : un plan complet, des consignes courtes, sans mot savant ni renvoi aux leçons', () => {
-  const songs = stepsOf(practicePaths(dataset).find((p) => p.id === 'morceaux')!);
+  const songs = stepsOf(practicePaths(dataset).find((p) => p.id === 'morceaux')!).filter((s) => !s.id.startsWith('air-'));
   assert.equal(new Set(songs.map((s) => s.bref)).size, 26);
   for (const s of songs) {
     const { forme, parties, change } = s.plan!;

@@ -12,6 +12,7 @@ import { doigtsDuCours } from './doigts.ts';
 import { LECONS } from './lecons.ts';
 import { nomAccord } from './bassNotation.ts';
 import { avecGroupe, avecSeptieme, morceauIntegre } from './morceauIntegre.ts';
+import { AIRS } from './airs.ts';
 import { PARCOURS_LIBRES } from './parcoursLibres.ts';
 import { JOUR_6, PLUS_LOIN } from './plusLoin.ts';
 import { TEXTES } from './semaines.ts';
@@ -305,7 +306,7 @@ function semaine(sem: Semaine, index: number): CourseWeek {
       // À partir de la semaine 20, une ligne rapide s'ajoute : la main droite s'approche de la vitesse des vraies chansons.
       neuve ? [exo(n, id('J2'), 'c', 9), exo(n, id('J2'), 'vitesse', 5)] : n >= PREMIERE_VITESSE ? [exo(loin[0], id('J2'), loin[1], 4, true), exo(n, id('J2'), 'a', 8), exo(n, id('J2'), 'c', 10), exo(n, id('J2'), 'vitesse', 6)] : r1 ? [exo(loin ? loin[0] : r1, id('J2'), loin ? loin[1] : 'a', 6, true), exo(n, id('J2'), 'a', 9), exo(n, id('J2'), 'c', 13)] : [exo(n, id('J2'), 'a', 12), exo(n, id('J2'), 'c', 16)],
       [neuve ? 'J’ai joué les fondamentales de ma chanson du début à la fin' : sem.a.critere, texte.bilan[0]],
-      'Joue le morceau de la semaine en entier, en version simple.', 'Si tu perds le tempo, arrête-toi, écoute 4 clics, puis repars.', neuve ? 'Jour 2, les fondamentales. Joue ta chanson en version simple, du début à la fin, sans t’arrêter.' : undefined),
+      'Joue le morceau de la semaine en entier, en version simple.', 'Si tu perds le tempo, arrête-toi, écoute 4 clics, puis repars.', neuve ? 'Jour 2, les fondamentales. Joue seulement la première note de chaque mesure, du début à la fin, sans t’arrêter.' : undefined),
     seance('J3', 'Jour 3 — Se déplacer', neuve ? { echauffement: 5, exercices: 14, sans_tablature: 6, morceau: 17, bilan: 3 } : { echauffement: 5, exercices: 26, sans_tablature: 6, morceau: 5, bilan: 3 },
       sem.objectifs[1], texte.j3,
       neuve ? [exo(n, id('J3'), 'b', 8), exo(n, id('J3'), 'c', 6)] : r2 ? [exo(r2, id('J3'), 'b', 6, true), exo(n, id('J3'), 'b', 10), exo(n, id('J3'), 'c', 10)] : [exo(n, id('J3'), 'b', 13), exo(n, id('J3'), 'c', 13)],
@@ -324,7 +325,7 @@ function semaine(sem: Semaine, index: number): CourseWeek {
       `Jouer « ${mini.titre} » en entier`, texte.j5,
       r4 ? [exo(r4, id('J5'), 'c', 4, true), exo(n, id('J5'), 'defi', 6), passage] : [exo(n, id('J5'), 'defi', 10), passage],
       [`J’ai joué « ${mini.titre} » en entier, au moins en version simple`, texte.bilan[1]],
-      'Quand les 4 mesures passent, joue le reste du morceau en version simple : fondamentales, une noire par temps.', 'Un passage difficile se travaille à part, puis se replace dans la musique.', neuve ? 'Jour 5, les mesures qui résistent. Isole-les, joue-les lentement en boucle, puis replace-les. Finis par la chanson entière.' : undefined),
+      'Quand les 4 mesures passent, rejoue-les un autre jour : c’est là que tu sauras si elles tiennent.', 'Un passage difficile se travaille à part, puis se replace dans la musique.', neuve ? 'Jour 5, les mesures qui résistent. Isole-les, joue-les lentement en boucle, puis replace-les. Finis par la chanson entière.' : undefined),
     seance('J6', 'Jour 6 — Réussir le défi', { echauffement: 5, questions: 5, exercices: 18, morceau: 12, bilan: 5 },
       `Le défi : ${DEFIS[index].nom}`, `${MONTH_CHECK[n] ? `C’est la fin du mois : tu rejoues d’abord le défi de la semaine ${MONTH_CHECK[n]}, pour mesurer le chemin parcouru. ` : ''}Défi du jour : « ${DEFIS[index].nom} ». ${JOUR_6[index]}`,
       r1 ? [exo(MONTH_CHECK[n] ?? r1, id('J6'), 'defi', 5, true), exo(n, id('J6'), 'defi', 13)] : [exo(n, id('J6'), 'c', 5), exo(n, id('J6'), 'defi', 13)],
@@ -370,6 +371,7 @@ export function buildDataset(): CourseDataset {
   return typographie({
     format: 'basscours.parcours-basse', version: 2,
     parcoursLibres: PARCOURS_LIBRES,
+    airs: AIRS,
     weeks,
   } as CourseDataset);
 }

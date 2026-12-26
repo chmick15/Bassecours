@@ -2,7 +2,9 @@ import { Check, Copy, Loader2, Upload, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import galluHead from '../assets/images/gallu-tete.webp';
 import type { CourseDataset } from '../features/pedagogy/courseModel';
-import { advisedWeeks, placesText, songPlaces, type SongPlaces } from '../features/pedagogy/songPlaces';
+import type { CourseProgressState } from '../features/pedagogy/courseProgressStore';
+import { advisedWeeks, placesText } from '../features/pedagogy/songPlaces';
+import { useSongFits } from '../features/pedagogy/useSongFits';
 import type { LibrarySong } from '../lib/libraryStore';
 import { IconSwap } from './IconSwap';
 
@@ -21,23 +23,21 @@ const SCRIPT_URL = `${import.meta.env.BASE_URL}bass-cours-capture.user.js`;
 interface ImportDialogProps {
   /** Ouvert depuis une séance : on y retourne après l'import. */
   fromSession: boolean;
-  /** Le cours et la semaine en cours : Gallu y cherche la place de chaque chanson. */
+  /** Le cours et ce qui en est vu : Gallu dit ce qu'on peut déjà jouer de chaque chanson. */
   dataset: CourseDataset | null;
-  week: number;
+  progress: CourseProgressState;
   onImport: (files: File[]) => Promise<ImportReport>;
   onPlay: (song: LibrarySong) => void;
   onClose: () => void;
 }
 
 /** Choisir un fichier suffit : le morceau est lu, ajouté, puis prêt à jouer. */
-export function ImportDialog({ fromSession, dataset, week, onImport, onPlay, onClose }: ImportDialogProps) {
+export function ImportDialog({ fromSession, dataset, progress, onImport, onPlay, onClose }: ImportDialogProps) {
   const input = useRef<HTMLInputElement>(null);
   const script = useRef('');
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<ImportReport | null>(null);
   const [error, setError] = useState('');
-  const [places, setPlaces] = useState<Map<string, SongPlaces>>(new Map());
-  const [searched, setSearched] = useState(0);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -59,27 +59,8 @@ export function ImportDialog({ fromSession, dataset, week, onImport, onPlay, onC
     const inCourse = (s: LibrarySong) => Number(Boolean(dataset && advisedWeeks(dataset, s).length));
     return [...new Set(all)].sort((a, b) => inCourse(b) - inCourse(a));
   }, [report, dataset]);
-  // Une chanson après l'autre. Fermer la fenêtre ou choisir un autre fichier arrête la recherche ; l'import, lui, est déjà fait.
-  useEffect(() => {
-    setPlaces(new Map());
-    setSearched(0);
-    if (!dataset || songs.length === 0) return;
-    const stop = new AbortController();
-    void (async () => {
-      for (const song of songs) {
-        try {
-          const found = await songPlaces(dataset, song, week, stop.signal);
-          if (stop.signal.aborted) return;
-          if (found) setPlaces((prev) => new Map(prev).set(song.id, found));
-        } catch {
-          // Une chanson illisible ne prive pas les autres de leur place.
-        }
-        if (stop.signal.aborted) return;
-        setSearched((n) => n + 1);
-      }
-    })();
-    return () => stop.abort();
-  }, [dataset, songs, week]);
+  const fits = useSongFits(dataset, progress, songs);
+  const looked = songs.every((x) => fits?.has(x.id)) ? fits : null;
 
   const run = async (files: File[]) => {
     if (files.length === 0 || busy) return;
@@ -103,15 +84,14 @@ export function ImportDialog({ fromSession, dataset, week, onImport, onPlay, onC
     }
   };
 
-  const advised = songs.filter((s) => places.get(s.id)?.advised.length);
-  const useful = songs.filter((s) => places.get(s.id)?.readable);
-  const searching = searched < songs.length;
+  const ready = songs.filter((x) => looked?.get(x.id)?.group === 'prete');
+  const close = songs.filter((x) => looked?.get(x.id)?.group === 'proche');
   const names = (list: LibrarySong[]) => (list.length === 1 ? `« ${list[0].title} »` : `${list.length} de ces chansons`);
-  const galluSays = searching
-    ? `Je cherche ${songs.length > 1 ? `leur place dans ton cours… ${searched + 1} sur ${songs.length}` : 'sa place dans ton cours…'}`
-    : advised.length > 0 ? `Cocorico ! ${names(advised)} ${advised.length > 1 ? 'sont' : 'est'} dans ton programme.`
-    : useful.length > 0 ? `${names(useful)} ${useful.length > 1 ? 'peuvent' : 'peut'} servir dans tes séances.`
-    : 'Tu peux jouer, mais je ne peux pas en tirer d’exercices.';
+  const galluSays = !looked ? 'Je regarde ce que tu peux déjà jouer…'
+    : ready.length > 0 ? `Cocorico ! Tu peux déjà jouer un passage de ${names(ready)}.`
+    : close.length > 0 ? `Il te manque une petite chose pour ${names(close)}.`
+    : songs.some((x) => looked.get(x.id)) ? 'Je te préviendrai dans « Morceaux » quand un passage sera à ta portée.'
+    : 'Tu peux jouer, mais je ne sais pas lire la basse de ce fichier.';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-label="Importer une chanson">
@@ -159,7 +139,7 @@ export function ImportDialog({ fromSession, dataset, week, onImport, onPlay, onC
                 {dataset && (
                   <p className="mt-3 flex items-center gap-3 rounded-xl bg-raised px-4 py-3 text-base leading-relaxed text-white">
                     <img src={galluHead} alt="Gallu :" className="h-10 w-10 shrink-0" />
-                    <span className={searching ? 'shimmer' : ''}>{galluSays}</span>
+                    <span className={looked ? '' : 'shimmer'}>{galluSays}</span>
                   </p>
                 )}
                 <ul className="mt-1 divide-y divide-line">
@@ -167,7 +147,7 @@ export function ImportDialog({ fromSession, dataset, week, onImport, onPlay, onC
                     <li key={s.id} className="flex min-h-14 items-center gap-3 py-2">
                       <div className="min-w-0 flex-1">
                         <p className="text-base text-white">{s.title} <span className="text-muted">{s.artist}</span></p>
-                        {places.has(s.id) && placesText(places.get(s.id)!, week).map((t) => <p key={t} className="text-sm leading-relaxed text-ink">{t}</p>)}
+                        {dataset && looked && placesText(dataset, s, looked.get(s.id)).map((t) => <p key={t} className="text-sm leading-relaxed text-ink">{t}</p>)}
                       </div>
                       {!fromSession && <button type="button" className="btn btn-quiet" onClick={() => onPlay(s)}>Jouer</button>}
                     </li>

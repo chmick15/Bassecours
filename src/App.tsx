@@ -18,7 +18,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BassTunerStrip, LiveNoteMatchStatus } from './components/BassTunerStrip';
 import galluHead from './assets/images/gallu-tete.webp';
-import { galluBus } from './features/gallu/galluBus';
+import { galluBus, galluReact } from './features/gallu/galluBus';
 import { IconSwap } from './components/IconSwap';
 import { ImportDialog, type ImportReport } from './components/ImportDialog';
 import { MetronomeSettings, PlayerSettings, SettingsRange, SettingsSection, SettingsSelect, SettingsSwitch, SpeedTrainerSettings } from './components/PlayerSettings';
@@ -38,6 +38,9 @@ import { wholeRhythmTex } from './lib/songCoach';
 import { PathScreen } from './screens/PathScreen';
 import { SessionScreen } from './screens/SessionScreen';
 import { SongsScreen } from './screens/SongsScreen';
+import { ExpressBar, ExpressExercise, ExpressScreen, type ExpressStep } from './components/ExpressScreen';
+import type { Express } from './features/pedagogy/express';
+import { seenIn } from './features/pedagogy/songFit';
 import { TodayScreen } from './screens/TodayScreen';
 import { ToolsScreen } from './screens/ToolsScreen';
 import { SearchScreen } from './screens/SearchScreen';
@@ -260,6 +263,12 @@ function fitLastRow(settings: alphaTab.Settings, score: alphaTab.model.Score | n
   settings.display.lastSystemFillThreshold = score && perRow > 0 && score.masterBars.length % perRow === 0 ? 0 : 1;
 }
 
+/** alphaTab garde le cadre d'une partition à l'autre et s'arrête sur des mesures disparues. Un cadre d'une seule note ne dessine rien. */
+function hidePassageFrame(api: alphaTab.AlphaTabApi, score: alphaTab.model.Score) {
+  const beat = score.tracks[0]?.staves[0]?.bars[0]?.voices[0]?.beats[0];
+  if (beat) api.highlightPlaybackRange(beat, beat);
+}
+
 export default function App() {
   const scoreHostRef = useRef<HTMLDivElement | null>(null);
   const alphaTabHostRef = useRef<HTMLDivElement | null>(null);
@@ -287,6 +296,8 @@ export default function App() {
   /** Parcours libre ouvert, et exercice en cours dans ce parcours. */
   const [path, setPath] = useState<{ id: PracticePath['id']; stepId?: string; from?: { id: PracticePath['id']; stepId: string } } | null>(null);
   const [free, setFree] = useState<{ step: PathStep; index: number; slowed: boolean; back?: 'home' | 'session' } | null>(null);
+  /** Express en cours : une petite chose à apprendre pour ouvrir un passage. */
+  const [express, setExpress] = useState<{ x: Express; step: ExpressStep } | null>(null);
   const [songBack, setSongBack] = useState<'parcours' | 'library' | 'tools' | 'search'>('library');
   const [importOpen, setImportOpen] = useState(false);
   /** Chaque ouverture prend un numéro : un chargement plus ancien qui se termine tard ne remplace plus l'écran en cours. */
@@ -299,7 +310,11 @@ export default function App() {
   const [startStep, setStartStep] = useState<number | undefined>();
   /** La recherche garde ses mots : « retour » retrouve les mêmes résultats. */
   const [query, setQuery] = useState('');
-  const [fromSearch, setFromSearch] = useState<{ ideas?: number } | null>(null);
+  const [fromSearch, setFromSearch] = useState<{ ideas?: { month: number; week?: number } } | null>(null);
+  /** Ce que le bouton retour du navigateur ferme d'abord dans l'écran ouvert : une fiche, un morceau de la séance. */
+  const screenBack = useRef<(() => void) | null>(null);
+  /** La page Morceaux ouverte depuis une leçon : le retour y ramène. */
+  const [fromLesson, setFromLesson] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const course = useCourse();
   const [folders, setFolders] = useState<LibraryFolder[]>([]);
@@ -769,6 +784,7 @@ export default function App() {
       setTabSongMs(0);
 
       api.playbackSpeed = 1;
+      hidePassageFrame(api, rawScore);
       api.playbackRange = null;
       api.isLooping = false;
 
@@ -806,15 +822,17 @@ export default function App() {
         const importer = new alphaTab.importer.AlphaTexImporter();
         // Le tempo écrit ne suivrait pas la vitesse choisie : on le masque
         api.settings.notation.elements.set(alphaTab.NotationElement.EffectTempo, false);
-        // Nom de piste, accordage et nuance par défaut n'apprennent rien ici, et prennent la place des notes sur téléphone.
+        // Nom de piste et nuance par défaut n'apprennent rien ici, et prennent la place des notes sur téléphone.
         api.settings.notation.elements.set(alphaTab.NotationElement.TrackNames, false);
-        api.settings.notation.elements.set(alphaTab.NotationElement.GuitarTuning, false);
         api.settings.notation.elements.set(alphaTab.NotationElement.EffectDynamics, /\bdy /.test(ctx.alphaTex));
         // Doigts de la main gauche : une couleur par doigt remplace les petits chiffres.
         api.settings.notation.fingeringMode = alphaTab.FingeringMode.SingleNoteEffectBand;
         api.settings.notation.elements.set(alphaTab.NotationElement.EffectFingering, false);
         importer.initFromString(ctx.alphaTex, api.settings);
         const parsedScore = importer.readScore();
+        // Pas par les réglages : alphaTab garderait à l'écran l'accordage de la chanson précédente.
+        api.settings.notation.elements.set(alphaTab.NotationElement.GuitarTuning, true);
+        parsedScore.stylesheet.globalDisplayTuning = false;
         if (rightHandLabels(ctx.alphaTex) === 'initiale') {
           for (const bar of parsedScore.tracks[0].staves[0].bars) for (const beat of bar.voices[0].beats) if (beat.text === 'index' || beat.text === 'majeur') beat.text = beat.text.charAt(0);
         }
@@ -993,6 +1011,20 @@ export default function App() {
 
   /** Passage à boucler. Appliqué tout de suite, puis de nouveau quand le son est prêt (il remet tout à zéro). */
   const pendingPassageRef = useRef<{ startBar: number; endBar: number } | null>(null);
+  /** Le passage à l'écran, encadré : sinon la partition resterait sur sa première ligne jusqu'à la lecture. */
+  const showPassage = useCallback(() => {
+    const api = apiRef.current;
+    const passage = pendingPassageRef.current;
+    const bars = scoreRef.current?.tracks[focusTrackIndexRef.current]?.staves[0]?.bars;
+    const host = scoreHostRef.current;
+    if (!api || !passage || !bars || !host || api.playerState === alphaTab.synth.PlayerState.Playing) return;
+    const first = bars[passage.startBar - 1]?.voices[0].beats[0];
+    const last = bars[Math.min(bars.length, passage.endBar) - 1]?.voices[0].beats.at(-1);
+    const place = api.boundsLookup?.findMasterBarByIndex(passage.startBar - 1);
+    if (!first || !last || !place) return;
+    api.highlightPlaybackRange(first, last);
+    host.scrollTo({ top: Math.max(0, place.realBounds.y - 12) });
+  }, []);
   const applyPassage = useCallback(() => {
     const api = apiRef.current;
     const score = scoreRef.current;
@@ -1011,9 +1043,11 @@ export default function App() {
     setCurrentTick(range.startTick);
     setHasRange(true);
     setIsLooping(true);
+    // En s'ouvrant, alphaTab ramène la partition à son début, parfois tard : on passe après lui.
+    for (const wait of [400, 1200, 2500]) window.setTimeout(() => { if (pendingPassageRef.current === passage) showPassage(); }, wait);
     // La vidéo suit la partition : on lui redonne la position une fois celle-ci mise à jour
     window.setTimeout(() => setTabSeekSeq((n) => n + 1), 250);
-  }, []);
+  }, [showPassage]);
 
   const playLibrarySong = useCallback(
     async (
@@ -1282,6 +1316,7 @@ export default function App() {
       startFullRestsAtBarStart(api.boundsLookup);
       setLyricsSystems(extractScoreLyricsLayout(api, scoreRef.current));
       fitTwoLinesRef.current();
+      showPassage();
     });
 
     api.activeBeatsChanged.on((args) => {
@@ -2019,6 +2054,8 @@ export default function App() {
   function handleClearLoop() {
     const api = apiRef.current;
     if (!api) return;
+    pendingPassageRef.current = null;
+    if (scoreRef.current) hidePassageFrame(api, scoreRef.current);
     api.playbackRange = null;
     api.isLooping = false;
     setHasRange(false);
@@ -2740,6 +2777,8 @@ export default function App() {
     setReview(null);
     setPath(null);
     setFree(null);
+    setExpress(null);
+    setFromLesson(false);
     setFromSearch(null);
     if (view === 'tools') setTool(null);
     setActiveView(view);
@@ -2795,6 +2834,29 @@ export default function App() {
     setImportOpen(false);
     window.scrollTo({ top: 0 });
     void playLibrarySong(song, range);
+  };
+
+  const expressSong = express && librarySongs.find((s) => s.id === express.x.songId);
+  /** Écouter, les deux mesures et le passage se jouent dans la chanson ; le geste et les notes seules, à part. */
+  const goExpress = (step: ExpressStep, x: Express | undefined = express?.x) => {
+    const song = x && librarySongs.find((s) => s.id === x.songId);
+    if (!x || !song) return;
+    if (step === 0 || step === 3 || step === 4) {
+      setExpress({ x, step });
+      openSong(song, { ...(step === 3 ? x.pair : x.passage), percent: step === 0 ? 0.75 : step === 3 ? 0.45 : 0.55 });
+      setSongBack('library');
+      return;
+    }
+    goTo('library');
+    setExpress({ x, step });
+    if (step === 2) void handleOpenCourseExercise({ weekNum: 0, sessionId: FREE_SESSION, exerciseName: 'Les notes seules', description: '', paliers: x.exercice.paliers, activeBpm: x.exercice.paliers[0], alphaTex: x.exercice.alphaTex }, x.exercice.paliers[0]);
+  };
+  const endExpress = (ok: boolean) => {
+    if (!express) return;
+    const { x } = express;
+    handleCourseProgressChange((prev) => setExerciseOutcome(prev, FREE_SESSION, x.key, ok ? 'reussi' : 'a_retravailler', `Express : ${x.but}`, targetBpm));
+    galluReact(ok ? 'bravo' : 'courage');
+    goExpress(ok ? 'fini' : 'pause');
   };
 
   const openReview = (item: DueReviewItem) => {
@@ -2898,7 +2960,7 @@ export default function App() {
     if (target.type === 'path') openPath(target.id, target.step);
     else if (target.type === 'tool') { goTo('tools'); setTool(target.id); }
     else goTo(target.type === 'ideas' ? 'library' : 'programme');
-    setFromSearch({ ideas: target.type === 'ideas' ? target.month : undefined });
+    setFromSearch({ ideas: target.type === 'ideas' ? { month: target.month, week: target.week } : undefined });
   };
 
   /** Un seul retour pour le bouton du navigateur et le geste du téléphone. */
@@ -2907,12 +2969,20 @@ export default function App() {
     if (importOpen) return setImportOpen(false);
     if (free) return leaveFree();
     if (review) return goTo('home');
+    // L'express : l'étape d'avant, puis la fiche de la chanson.
+    if (express && (activeView === 'library' || activeView === 'practice')) {
+      const { step } = express;
+      if (typeof step === 'number') return goExpress(step === 0 ? 'plan' : (step - 1) as ExpressStep);
+      return goTo('library');
+    }
     if (activeView === 'practice') return leaveSong();
+    if (screenBack.current) return screenBack.current();
     if (activeView === 'parcours') return goTo(sessionFrom);
     if (isExerciseMode) return handleExitCourseExercise();
     if (path) return backFromPath();
     if (activeView === 'tools' && tool) return changeTool(null);
     if (fromSearch) return goTo('search');
+    if (fromLesson && activeView === 'library') return openSession(sessionId, sessionFrom, startStep);
     goTo('home');
   };
   // Gallu s'arrête de jouer dès que la musique s'arrête, quelle qu'en soit la raison.
@@ -2963,7 +3033,7 @@ export default function App() {
   const inSession = activeView === 'parcours';
   /** La semaine où en est l'élève ; le programme fini, la dernière. */
   const courseWeek = useMemo(() => (course.dataset ? nextSession(course.dataset, courseProgress)?.week.semaine ?? 26 : 1), [course.dataset, courseProgress]);
-  const showNav = !inSession && activeView !== 'practice' && !isExerciseMode;
+  const showNav = !inSession && express?.step !== 1 && activeView !== 'practice' && !isExerciseMode;
   const fretboard = (
     <Fretboard focusTrack={activeView === 'practice' ? focusTrack : null} focusRole={activeView === 'practice' ? configs[focusTrackIndex]?.role : undefined} snapshot={activeView === 'practice' ? snapshot : { ...snapshot, beat: null, nextBeat: null }} liveMatchStatus={liveMatchStatus} onPreviewMidi={handlePreviewMidi} />
   );
@@ -3106,6 +3176,8 @@ export default function App() {
             onOpenExercise={(ctx, bpm) => void handleOpenCourseExercise(ctx, bpm)}
             onCloseExercise={handleExitCourseExercise}
             onPlaySong={openSong}
+            onSongs={() => { goTo('library'); setFromLesson(true); }}
+            back={screenBack}
             onImport={() => setImportOpen(true)}
             onQuit={() => goTo(sessionFrom)}
             onOpenSession={(id) => openSession(id, sessionFrom)}
@@ -3118,7 +3190,7 @@ export default function App() {
             key={activePath.id}
             onImport={() => setImportOpen(true)} songs={librarySongs} onPlaySong={openSong}
             path={activePath} stepId={path?.stepId} progress={courseProgress} onHome={() => goTo(activePath.id === 'morceaux' ? 'library' : 'tools')}
-            backLabel={path?.from ? paths.flatMap(stepsOf).find((x) => x.id === path.from!.stepId)?.nom ?? 'Retour' : fromSearch ? 'Recherche' : path?.stepId ? activePath.id === 'morceaux' ? 'Les 26 morceaux' : activePath.nom : activePath.id === 'morceaux' ? 'Morceaux' : 'S’entraîner'}
+            backLabel={path?.from ? paths.flatMap(stepsOf).find((x) => x.id === path.from!.stepId)?.nom ?? 'Retour' : fromSearch ? 'Recherche' : path?.stepId ? activePath.id === 'morceaux' ? `Les ${stepsOf(activePath).length} morceaux` : activePath.nom : activePath.id === 'morceaux' ? 'Morceaux' : 'S’entraîner'}
             onOpenStep={(stepId) => { setPath({ id: activePath.id, stepId }); window.scrollTo({ top: 0 }); }}
             onOpenSong={(week) => openPath('morceaux', `m${String(week).padStart(2, '0')}`, path?.stepId ? { id: activePath.id, stepId: path.stepId } : undefined)}
             onPlay={(step, index) => playFree(step, index)}
@@ -3166,12 +3238,22 @@ export default function App() {
             )}
           </div>
         )}
-        {activeView === 'library' && !activePath && !isExerciseMode && (
+        {activeView === 'library' && express && expressSong && (express.step === 'plan' || express.step === 1 || express.step === 'fini' || express.step === 'pause') && course.dataset && (
+          <ExpressScreen x={express.x} step={express.step} title={expressSong.title} ready={seenIn(course.dataset, courseProgress).notions.has('gauche')} onStep={goExpress} onPlaySong={() => openSong(expressSong, { ...express.x.passage, percent: 0.55 })} onBack={() => goTo('library')} />
+        )}
+        {activeView === 'library' && express?.step === 2 && expressSong && isExerciseMode && (
+          <ExpressExercise x={express.x} title={expressSong.title} fingers={fingers} onStep={goExpress} onBack={() => goTo('library')} />
+        )}
+        {activeView === 'library' && !activePath && !isExerciseMode && !express && (
           <SongsScreen
-            builtIn={songsPath && { title: pathStatus(songsPath, courseProgress, loadLastSteps().morceaux).next.nom, total: 26 }}
+            onExpress={(x) => goExpress('plan', x)}
+            back={screenBack}
+            onLesson={fromLesson ? () => openSession(sessionId, sessionFrom, startStep) : undefined}
+            builtIn={songsPath && { title: pathStatus(songsPath, courseProgress, loadLastSteps().morceaux).next.nom, total: stepsOf(songsPath).length }}
             onOpenBuiltIn={(list) => openPath('morceaux', list ? null : undefined)}
             songs={librarySongs}
-            onPlay={(song) => openSong(song)}
+            onPlay={openSong}
+            progress={courseProgress}
             onImport={() => setImportOpen(true)}
             folders={folders}
             dataset={course.dataset}
@@ -3212,6 +3294,7 @@ export default function App() {
                 )}
                 <button type="button" className="btn btn-secondary" aria-pressed={showFretboard} onClick={toggleFretboard}>Manche</button>
               </div>
+              {express && (express.step === 0 || express.step === 3 || express.step === 4) && <ExpressBar x={express.x} step={express.step} onStep={goExpress} onDone={endExpress} />}
                 <div className="empty:hidden">
                 <YouTubeSyncPanel
                   open={showYoutube}
@@ -3522,7 +3605,7 @@ export default function App() {
       )}
 
       {importOpen && (
-        <ImportDialog fromSession={inSession} dataset={course.dataset} week={inSession && sessionId ? Number(sessionId.slice(1, 3)) || courseWeek : courseWeek} onImport={handleImportFiles} onPlay={(song) => openSong(song)} onClose={() => setImportOpen(false)} />
+        <ImportDialog fromSession={inSession} dataset={course.dataset} progress={courseProgress} onImport={handleImportFiles} onPlay={(song) => openSong(song)} onClose={() => setImportOpen(false)} />
       )}
     </div>
   );

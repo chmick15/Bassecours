@@ -15,12 +15,20 @@ const MONTH_TEXTS = [
   'Les morceaux de ton concert',
 ];
 
-/** Les 26 morceaux fournis, à jouer quand on veut. */
+/** Les airs connus et les 26 morceaux fournis, à jouer quand on veut. */
 function songsPath(dataset: CourseDataset): PracticePath {
   const months = [...new Set(dataset.weeks.map((w) => w.mois))];
   return {
     id: 'morceaux', nom: 'Morceaux', texte: 'Avec batterie et accords, du plus simple au plus difficile. Chacun a une version simple : tu peux ouvrir celui que tu veux.',
-    niveaux: months.map((m) => ({
+    niveaux: [...(dataset.airs?.length ? [{
+      nom: 'Airs connus', texte: 'Des mélodies que tu reconnais, dès la première semaine',
+      etapes: dataset.airs.map((a): PathStep => ({
+        id: a.id, nom: a.nom, critere: 'Tu vas jusqu’au bout sans t’arrêter.', erreur: a.erreur, remede: a.remede,
+        infos: [{ label: 'Style', texte: a.style }, { label: 'Origine', texte: a.origine }, { label: 'L’air', texte: a.bref }, { label: 'Ta basse', texte: a.basse }],
+        exercices: a.versions.map((v) => ({ id: `${a.id}-${v.id}`, nom: v.title, description: v.description, alphaTex: v.alphaTex, paliers: v.paliers })),
+        valide: [`${a.id}-simple`],
+      })),
+    }] : []), ...months.map((m) => ({
       nom: `Mois ${m}`, texte: MONTH_TEXTS[m - 1],
       etapes: dataset.weeks.filter((w) => w.mois === m && w.morceauIntegre).map((w): PathStep => {
         const song = w.morceauIntegre!;
@@ -36,7 +44,7 @@ function songsPath(dataset: CourseDataset): PracticePath {
           valide: [`${id}-simple`],
         };
       }),
-    })),
+    }))],
   };
 }
 

@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { CourseDataset } from '../src/features/pedagogy/courseModel';
-import { adviceOf, advisedWeeks, placesText, songPlaces } from '../src/features/pedagogy/songPlaces';
+import { adviceOf, advisedWeeks, lessonPicks, placesText } from '../src/features/pedagogy/songPlaces';
+import type { CourseProgressState } from '../src/features/pedagogy/courseProgressStore';
+import { seenAfter, songFit, songFits } from '../src/features/pedagogy/songFit';
 import { galluGreeting } from '../src/features/gallu/galluLines';
 import type { LibrarySong } from '../src/lib/libraryStore';
 
@@ -20,33 +22,57 @@ test('chaque semaine conseille la même chanson ses six jours', () => {
   for (const w of dataset.weeks) for (const s of w.seances) assert.equal(s.guidee?.chanson.titre, adviceOf(w)?.titre, s.id);
 });
 
-test('une chanson conseillée trouve ses semaines, et 4 mesures', async () => {
+test('une chanson conseillée retrouve ses semaines', () => {
   const mine = song('Seven Nation Army (With Bass)', 'The White Stripes');
   assert.deepEqual(advisedWeeks(dataset, mine), [5, 21]);
-  const places = (await songPlaces(dataset, mine, 1))!;
-  assert.ok(places.readable && places.passage && places.passage.week >= 2);
-  assert.equal(places.passage.found.endBar - places.passage.found.startBar, 3);
-  assert.ok(places.passage.found.exact);
-  const [first] = placesText(places, 1);
-  assert.match(first, /des semaines 5 et 21\./);
+  const [first, second] = placesText(dataset, mine, songFit(dataset, mine, seenAfter(dataset, 2)));
+  assert.match(first, /en semaines 5 et 21/);
+  assert.match(second, /toutes ses notions/);
 });
 
-test('sans fichier Songsterr : on peut jouer, et c’est dit', async () => {
-  const places = (await songPlaces(dataset, song('Men in Black', 'Will Smith', false), 3))!;
-  assert.deepEqual([places.readable, places.passage, places.slap], [false, null, null]);
-  assert.equal(placesText(places, 3).length, 1);
+test('sans fichier Songsterr : on peut jouer, et c’est dit', () => {
+  const mine = song('Essai', 'Test', false);
+  assert.equal(songFit(dataset, mine, seenAfter(dataset, 3)), null);
+  assert.match(placesText(dataset, mine, null)[0], /il faut le fichier Songsterr/);
 });
 
-test('le calcul s’arrête quand on ferme, et laisse la main entre deux semaines', async () => {
+test('le bilan s’arrête quand on ferme, et laisse la main entre deux chansons', async () => {
   const stop = new AbortController();
   let ticks = 0;
   const clock = setInterval(() => { ticks++; }, 0);
-  const work = songPlaces(dataset, song('Essai', 'Test'), 1, stop.signal);
+  const seen = seenAfter(dataset, 2);
+  const work = songFits(dataset, [song('Arrêt', 'Test')], seen, stop.signal);
   stop.abort();
-  assert.equal(await work, null);
-  await Promise.all(Array.from({ length: 5 }, (_, i) => songPlaces(dataset, song(`Essai ${i}`, 'Test'), 1)));
+  assert.equal((await work).size, 0);
+  assert.equal((await songFits(dataset, Array.from({ length: 5 }, (_, i) => song(`Essai ${i}`, 'Test')), seen)).size, 5);
   clearInterval(clock);
   assert.ok(ticks > 0);
+});
+
+test('chaque leçon propose deux autres morceaux, jouables et différents', async () => {
+  const empty = { sessions: {} } as unknown as CourseProgressState;
+  let before = '';
+  for (const w of dataset.weeks) for (const s of w.seances) {
+    const picks = lessonPicks(dataset, empty, s.id, [], new Map());
+    assert.equal(picks.length, 2, s.id);
+    assert.notEqual(picks[0].key, picks[1].key);
+    for (const p of picks) {
+      if (p.kind === 'old') assert.ok(p.week.semaine < w.semaine, s.id);
+      if (p.kind === 'tune') assert.ok(p.tune.depuis <= s.id, s.id);
+    }
+    const now = picks.map((p) => p.key).join();
+    // En semaine 1, il n'y a que trois airs. Ensuite, rien ne revient deux jours de suite dans la même semaine.
+    if (w.semaine > 1 && !s.id.endsWith('J1')) assert.ok(!picks.some((p) => before.split(',').includes(p.key)), `${s.id} : déjà proposé la veille`);
+    before = now;
+  }
+  // Une chanson prête passe en premier ; une chanson trop dure n'est pas proposée.
+  const mine = [song('Prête', 'Test'), song('Illisible', 'Test', false)];
+  const fits = await songFits(dataset, mine, seenAfter(dataset, 2));
+  const picks = lessonPicks(dataset, empty, 'S03-J1', mine, fits);
+  assert.equal(picks[1].kind, 'tune');
+  const week = [1, 2, 3, 4, 5, 6].map((j) => lessonPicks(dataset, empty, `S03-J${j}`, mine, fits));
+  assert.equal(week.filter((p) => p.some((x) => x.title === 'Prête')).length, 3, 'un jour sur deux');
+  assert.ok(week.flat().every((x) => x.title !== 'Illisible'));
 });
 
 test('Gallu annonce la chanson de la semaine le jour 1 ou juste après l’import', () => {

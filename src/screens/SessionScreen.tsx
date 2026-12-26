@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { BassTunerStrip } from '../components/BassTunerStrip';
 import { ExercisePedagogyGuide } from '../components/ExercisePedagogyGuide';
 import { Gallu } from '../features/gallu/Gallu';
@@ -10,7 +10,7 @@ import { GestureGuide } from '../components/GestureGuide';
 import { RhythmFigures } from '../components/RhythmFigures';
 import { RhythmGuide } from '../components/RhythmGuide';
 import { FingerBar, type FingerChoice } from '../components/FingerLegend';
-import { RealSong } from '../components/RealSong';
+import { LessonChoice, OwnSongs, WeekSongs } from '../components/LessonChoice';
 import { NeckGuide } from '../components/NeckGuide';
 import { GridGuide } from '../components/GridGuide';
 import { NuanceGuide } from '../components/NuanceGuide';
@@ -68,11 +68,11 @@ import {
   weekChallenge,
   withFragileRecall,
 } from '../features/pedagogy/sessionSteps';
-import { BuiltInSong, Steps, MonthSong, SongWorkshop } from '../features/pedagogy/SongWorkshop';
+import { Steps } from '../components/Steps';
+import { lessonPicks, passageRange, type LessonPick } from '../features/pedagogy/songPlaces';
+import { useSongFits } from '../features/pedagogy/useSongFits';
 import { clickCounts } from '../lib/clickGuard';
 import type { LibrarySong } from '../lib/libraryStore';
-import type { PassageVersion, SongPassage } from '../lib/songCoach';
-import { ownedSong } from '../lib/songMatch';
 
 interface SessionScreenProps {
   dataset: CourseDataset;
@@ -86,7 +86,11 @@ interface SessionScreenProps {
   fingers: FingerChoice;
   onOpenExercise: (ctx: ActiveCourseExerciseContext, bpm: number) => void;
   onCloseExercise: () => void;
-  onPlaySong: (song: LibrarySong, range?: { startBar: number; endBar: number; label?: string }) => void;
+  onPlaySong: (song: LibrarySong, range?: { startBar: number; endBar: number; label?: string; percent?: number }) => void;
+  /** L'onglet Morceaux, ou l'import depuis la séance. */
+  onSongs: () => void;
+  /** Le bouton retour du navigateur ferme d'abord le morceau ouvert. */
+  back: MutableRefObject<(() => void) | null>;
   onImport: () => void;
   onQuit: () => void;
   onOpenSession: (sessionId: string) => void;
@@ -96,8 +100,8 @@ interface SessionScreenProps {
 
 interface OpenSong {
   title: string;
-  /** Absent pour le morceau fourni avec l'application. */
-  passage?: SongPassage;
+  /** Un air connu, ou un autre morceau choisi à la place de celui de la leçon : sa clé. */
+  choice?: string;
   /** Semaine du morceau fourni, quand ce n'est pas celle de la séance. */
   week?: number;
   /** Joué au concert : une seule fois, du début à la fin. */
@@ -109,6 +113,9 @@ interface OpenSong {
   versions: { id?: string; title: string; description: string; alphaTex: string; paliers: number[] }[];
   index: number;
 }
+
+/** Les choix du jour : jouer une chanson démonte la séance, et on doit les retrouver au retour. */
+let keptPicks: { at: string; day: string; list: LessonPick[]; played: string[] } | null = null;
 
 const lowerFirst = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 
@@ -127,7 +134,7 @@ function StepClock({ minutes }: { minutes: number }) {
 
 export function SessionScreen({
   dataset, sessionId, startStep, progress, onProgressChange, songs, activeBpm, fingers,
-  onOpenExercise, onCloseExercise, onPlaySong, onImport, onQuit, onOpenSession, onPractice, onReplay,
+  onOpenExercise, onCloseExercise, onPlaySong, onSongs, back: screenBack, onImport, onQuit, onOpenSession, onPractice, onReplay,
 }: SessionScreenProps) {
   const found = useMemo(() => {
     const base = findSession(dataset, sessionId);
@@ -222,10 +229,10 @@ export function SessionScreen({
 
   const launchSong = (song: OpenSong) => {
     const v = song.versions[song.index];
-    // Le morceau fourni retient ta vitesse, comme les exercices. Un passage importé n'est pas noté : il part du plus lent.
-    const key = song.passage ? null : `${songId(song.week ?? week.semaine)}-${v.id}`;
-    const bpm = key ? startingBpm(progress, FREE_SESSION, { id: key, paliers: v.paliers }) : v.paliers[0];
-    const last = key ? latestReviews(progress).get(sourceKey(FREE_SESSION, key))?.bpm : undefined;
+    // Le morceau retient ta vitesse, comme les exercices.
+    const key = `${song.choice ?? songId(song.week ?? week.semaine)}-${v.id}`;
+    const bpm = startingBpm(progress, FREE_SESSION, { id: key, paliers: v.paliers });
+    const last = latestReviews(progress).get(sourceKey(FREE_SESSION, key))?.bpm;
     setOpenSong(song);
     setSpeed({ before: last, now: bpm });
     window.scrollTo({ top: 0 });
@@ -254,19 +261,32 @@ export function SessionScreen({
 
   const mini = week.morceauIntegre;
   const month = dataset.weeks.filter((w) => w.mois === week.mois);
-  // Le morceau fourni se joue tous les jours. En dessous : ta chanson du mois (jours 5 et 6), ou la notion de la semaine dans une de tes chansons.
-  const advice = session.guidee?.chanson;
-  const weekSong = useMemo(() => advice && ownedSong(songs, { title: advice.titre, artist: advice.artiste }), [songs, advice]);
+  const fits = useSongFits(dataset, progress, songs);
+  // Fixé à l'arrivée sur l'étape : jouer un morceau ne doit pas changer les autres choix.
+  const [picks, setPicks] = useState(keptPicks);
+  const songStep = step.kind === 'song' ? place : '';
+  useEffect(() => {
+    if (!songStep || !fits || (picks?.at === songStep && picks.day === new Date().toDateString())) return;
+    keptPicks = { at: songStep, day: new Date().toDateString(), list: lessonPicks(dataset, progress, sessionId, songs, fits), played: [] };
+    setPicks(keptPicks);
+  }, [songStep, fits, picks, dataset, progress, sessionId, songs]);
+  useEffect(() => { screenBack.current = openSong ? closeSong : null; return () => { screenBack.current = null; }; });
+  const [playedPicks, setPlayedPicks] = useState<string[]>(() => keptPicks?.played ?? []);
+  const markPlayed = (key: string) => { if (keptPicks) keptPicks.played = [...keptPicks.played, key]; setPlayedPicks((list) => [...list, key]); };
+  const pick = (p: LessonPick) => {
+    if (p.kind === 'song') { markPlayed(p.key); return onPlaySong(p.song, passageRange(p.passage)); }
+    launchSong({ title: p.title, versions: p.kind === 'tune' ? p.tune.versions : p.week.morceauIntegre!.versions, index: p.version, choice: p.key });
+  };
   const oldSong = step.kind === 'free' ? songToReplay(dataset, progress) : null;
-  const monthDay = week.mois > 1 && (/-J[56]$/.test(sessionId) || Boolean(session.chanson));
   const launchMini = (i: number) => launchSong({ title: mini!.titre, versions: mini!.versions, index: i });
   // Un morceau joué en séance compte aussi dans l'onglet Morceaux.
   const freeDone = getSessionProgress(progress, FREE_SESSION).declared;
   const rateMini = (outcome: ExerciseOutcome) => {
     const v = openSong!.versions[openSong!.index];
     const songWeek = openSong!.week ?? week.semaine;
-    onProgressChange((prev) => setExerciseOutcome(prev, FREE_SESSION, `${songId(songWeek)}-${v.id}`, outcome, v.title, activeBpm));
-    if (openSong!.repertoire) setPlayedRepertoire((list) => [...list, openSong!.repertoire!.id]);
+    onProgressChange((prev) => setExerciseOutcome(prev, FREE_SESSION, `${openSong!.choice ?? songId(songWeek)}-${v.id}`, outcome, v.title, activeBpm));
+    if (openSong!.choice) markPlayed(openSong!.choice);
+    else if (openSong!.repertoire) setPlayedRepertoire((list) => [...list, openSong!.repertoire!.id]);
     else if (openSong!.concert) setPlayed((list) => [...list.filter((n) => n !== songWeek), songWeek]);
     else { saveLastStep('morceaux', miniId); setPlayedToday((list) => [...list.filter((id) => id !== v.id), v.id!]); }
     setOpenSong(null);
@@ -274,15 +294,6 @@ export function SessionScreen({
     window.scrollTo({ top: 0 });
   };
   const day = sessionId.split('-').pop() ?? '';
-  const sectionNames = (mini?.versions ?? []).filter((v) => v.id.startsWith('section')).map((v) => lowerFirst(v.title.split(',')[0]));
-  const songTask: Record<string, string> = {
-    J1: 'le morceau entier, version simple.',
-    J2: `${sectionNames[0] ?? 'la première partie'}, version complète.`,
-    J3: `${sectionNames[1] ?? sectionNames[0] ?? 'la partie suivante'}, version complète.`,
-    J4: 'la partie qui te résiste le plus, lentement.',
-    J5: 'la version simple (4 min), chaque partie en boucle (8 min), puis le morceau entier (6 min). S’il reste 5 minutes : une chanson à toi.',
-    J6: 'le morceau entier, version complète, sans t’arrêter.',
-  };
   /** Dans l'ordre choisi pour la séance : en semaine 20, on cherche sans la basse avant de vérifier. */
   const todayVersions = (session.guidee?.versions ?? []).flatMap((id) => (mini?.versions ?? []).map((v, i) => ({ ...v, i })).filter((v) => v.id === id));
   /** « Jouer le pont », « Jouer la grille 1 » : le vrai nom de la partie, tel qu'il est écrit dans le morceau. */
@@ -315,10 +326,8 @@ export function SessionScreen({
     const part = lowerFirst(v.title.split(',')[0]);
     return v.id?.startsWith('section') ? `Jouer ${/^(grille|montée|pause)/.test(part) ? 'la' : 'le'} ${part}` : 'Jouer le morceau entier';
   };
-  const today = session.chanson ? 'seulement s’il te reste du temps après ta chanson.' : songTask[day];
   /** Les versions du jour ont leurs numéros en haut, et « Précédent » ramène à la liste. */
-  const severalVersions = Boolean(openSong && !openSong.passage && !openSong.concert && !openSong.ecoute && !openSong.repertoire && session.guidee && todayVersions.length > 1);
-  const launchPassage = (passage: SongPassage, versions: PassageVersion[], i: number) => launchSong({ title: passage.song.title, passage, versions, index: i });
+  const severalVersions = Boolean(openSong && !openSong.choice && !openSong.concert && !openSong.ecoute && !openSong.repertoire && session.guidee && todayVersions.length > 1);
   /** Reprendre un seul jour, puis retenter le défi. */
   const redoDay = (id: string) => {
     onProgressChange((prev) => [id, sessionId].reduce((p, x) => updateSessionDeclared(p, x, { completed: false, criteriaChecked: {} }), prev));
@@ -777,25 +786,15 @@ export function SessionScreen({
                 </div>
                 {ownSong && (
                   <>
-                    <MonthSong week={week} songs={songs} rank={month.indexOf(week)} weeksInMonth={month.length} onPlaySong={onPlaySong} onImport={onImport} onLaunch={launchPassage} />
-                    <details className="mt-3 text-base">
-                      <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-accent-ink">Je cherche une idée</summary>
-                      <RealSong song={session.guidee.chanson} week={week} songs={songs} onLaunch={launchPassage} onPlaySong={onPlaySong} onImport={onImport} />
-                    </details>
+                    <OwnSongs songs={songs} fits={fits} onPlay={onPlaySong} onImport={onImport} />
+                    <WeekSongs week={week} songs={songs} onPlay={onPlaySong} />
                   </>
                 )}
               </>
             )}
-            {session.chanson && !session.guidee && (
-              <section className="mb-10">
-                <h1 className="text-title font-bold leading-tight text-white">Ta nouvelle chanson</h1>
-                <p className="mb-5 mt-3 text-lead leading-relaxed text-ink">{session.chanson}</p>
-                <MonthSong week={week} songs={songs} rank={month.indexOf(week)} weeksInMonth={month.length} onPlaySong={onPlaySong} onImport={onImport} onLaunch={launchPassage} />
-                <p className="mt-5 text-base leading-relaxed text-muted">Pas de chanson importée ? Fais la même étape sur le morceau ci-dessous.</p>
-              </section>
-            )}
             {mini && session.guidee && !session.defi && !(session.chanson && ownSong) && !(session.guidee.repertoire && !newSong) && !(session.guidee.composer && newSong) && (
               <>
+                {!session.chanson && !session.guidee.repertoire && <p className="text-sm text-muted">Le morceau de ta leçon</p>}
                 {session.chanson || session.guidee.repertoire ? <h2 className="text-section font-bold leading-tight text-white">{mini.titre}</h2> : <h1 className="text-title font-bold leading-tight text-white">{mini.titre}</h1>}
                 <p className="mt-3 text-lead leading-relaxed text-ink">{session.guidee.morceau}</p>
                 {todayVersions.length === 1 ? (
@@ -813,49 +812,26 @@ export function SessionScreen({
                     {[['C', 'Do'], ['D', 'Ré'], ['E', 'Mi'], ['F', 'Fa'], ['G', 'Sol'], ['A', 'La'], ['B', 'Si']].map(([l, n]) => <li key={l} className="rounded-lg bg-raised px-3 py-1.5 text-white"><strong>{l}</strong> = {n}</li>)}
                   </ul>
                 </details>
-                {session.chanson ? null : session.guidee.chansonDuJour ? <RealSong song={session.guidee.chanson} week={week} songs={songs} onLaunch={launchPassage} onPlaySong={onPlaySong} onImport={onImport} /> : (
-                  <details className="text-base">
-                    <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-accent-ink">{weekSong ? `Tu as la chanson de la semaine : « ${weekSong.title} »` : 'Envie d’une vraie chanson ?'}</summary>
-                    <RealSong song={session.guidee.chanson} week={week} songs={songs} onLaunch={launchPassage} onPlaySong={onPlaySong} onImport={onImport} />
-                  </details>
-                )}
-                {/* Dès le mois 2, les jours 5 et 6 : la chanson choisie pour le mois. */}
-                {monthDay && !session.chanson && (
-                  <details className="mt-2 text-base">
-                    <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-accent-ink">Ta chanson du mois</summary>
-                    <MonthSong week={week} songs={songs} rank={month.indexOf(week)} weeksInMonth={month.length} onPlaySong={onPlaySong} onImport={onImport} onLaunch={launchPassage} />
-                  </details>
-                )}
-                {!monthDay && week.semaine > 1 && songs.some((x) => !x.deletedAt) && (
-                  <details className="mt-2 text-base">
-                    <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-accent-ink">Travailler une de tes chansons</summary>
-                    <SongWorkshop week={week} songs={songs} second onPlaySong={onPlaySong} onImport={onImport} onLaunch={launchPassage} />
-                  </details>
+                {!session.chanson && (
+                  <>
+                    <LessonChoice picks={picks?.at === songStep ? picks.list : null} played={playedPicks} onPick={pick} onAll={onSongs} />
+                    <WeekSongs week={week} songs={songs} onPlay={onPlaySong} onImport={onImport} />
+                  </>
                 )}
               </>
-            )}
-            {mini && !session.defi && !session.guidee && <BuiltInSong mini={mini} today={today} doneAt={(id) => { const key = `${miniId}-${id}`; const best = freeDone.exerciseSpeedsDone[key]?.at(-1); return freeDone.exercisesCompleted[key] ? (best ? `réussi à ${best}` : 'réussi') : undefined; }} onLaunch={launchMini} />}
-            {session.defi || session.chanson || session.guidee ? null : (
-              <div className="mt-10">
-                {monthDay ? (
-                  <MonthSong week={week} songs={songs} rank={month.indexOf(week)} weeksInMonth={month.length} onPlaySong={onPlaySong} onImport={onImport} onLaunch={launchPassage} />
-                ) : (
-                  <SongWorkshop week={week} songs={songs} second={Boolean(mini)} onPlaySong={onPlaySong} onImport={onImport} onLaunch={launchPassage} />
-                )}
-              </div>
             )}
           </>
         )}
         {openSong && songVersion && (
           <>
             {!severalVersions && <button type="button" className="btn btn-quiet -ml-2" onClick={closeSong}>
-              <ArrowLeft className="h-5 w-5" /> {openSong.concert ? 'Le concert' : openSong.repertoire ? 'Mon répertoire' : openSong.ecoute ? 'La question' : 'Toutes les versions'}
+              <ArrowLeft className="h-5 w-5" /> {openSong.choice ? 'Les autres morceaux' : openSong.concert ? 'Le concert' : openSong.repertoire ? 'Mon répertoire' : openSong.ecoute ? 'La question' : 'Toutes les versions'}
             </button>}
             <Gallu className="float-right ml-2 w-24 md:w-40" />
             <h1 className="text-section sm:text-title font-bold text-white">{openSong.title}{openSong.ecoute ? '' : ` : ${lowerFirst(songVersion.title)}`}</h1>
             <p className="mt-1 max-w-read text-base leading-relaxed text-ink">{openSong.ecoute ? week.theoryBridge?.earFocus : songVersion.description}</p>
             {!openSong.ecoute && <FingerBar alphaTex={songVersion.alphaTex} choice={fingers} />}
-            {!openSong.passage && !openSong.ecoute && <RhythmLegend key={songVersion.alphaTex.length} signs={signsOf(songVersion.alphaTex)} fresh={[]} />}
+            {!openSong.ecoute && <RhythmLegend key={songVersion.alphaTex.length} signs={signsOf(songVersion.alphaTex)} fresh={[]} />}
             {!openSong.ecoute && (
               <details className="text-base text-muted">
                 <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-accent-ink">Je bloque</summary>
@@ -866,7 +842,7 @@ export function SessionScreen({
                 </ul>
               </details>
             )}
-            {speed?.before && !openSong.passage && !openSong.ecoute && (
+            {speed?.before && !openSong.ecoute && (
               <p className="mt-1 text-base text-ink">
                 <span className="text-muted">Ta vitesse : </span>{speed.before === speed.now ? `${speed.now} BPM, comme la dernière fois` : `${speed.before} BPM la dernière fois, ${speed.now} aujourd’hui`}
               </p>
@@ -940,16 +916,8 @@ export function SessionScreen({
           ) : openSong ? (
             openSong.ecoute ? (
               <button type="button" className="btn btn-primary" onClick={closeSong}>J’ai ma réponse <ArrowRight className="h-5 w-5" /></button>
-            ) : !openSong.passage ? (
-              <RatingBar onRate={rateMini} />
-            ) : openSong.index < openSong.versions.length - 1 ? (
-              <button type="button" className="btn btn-primary" onClick={(e) => { e.currentTarget.blur(); if (clickCounts()) launchSong({ ...openSong, index: openSong.index + 1 }); }}>
-                Version suivante <ArrowRight className="h-5 w-5" />
-              </button>
             ) : (
-              <button type="button" className="btn btn-primary" onClick={() => onPlaySong(openSong.passage!.song, { startBar: openSong.passage!.startBar, endBar: openSong.passage!.endBar })}>
-                Avec la musique <ArrowRight className="h-5 w-5" />
-              </button>
+              <RatingBar onRate={rateMini} />
             )
           ) : (
             <button type="button" className="btn btn-primary" onClick={() => { if (clickCounts()) (last ? finish : () => go(index + 1))(); }}>

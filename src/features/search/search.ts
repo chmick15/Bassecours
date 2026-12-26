@@ -1,5 +1,7 @@
 /** La recherche de toute l'application : un index construit une fois, puis un classement simple. Rien ne sort de l'appareil. */
 import { sameSong } from '../../lib/songMatch';
+import { advisedWeeks } from '../pedagogy/songPlaces';
+import { SONG_IDEAS } from '../pedagogy/songIdeas';
 import { REAL_SONG_ROADMAP, type CourseDataset, type PathStep, type PracticePath } from '../pedagogy/courseModel';
 import { practicePaths } from '../pedagogy/practicePaths';
 import { buildSessionSteps, dayLabel } from '../pedagogy/sessionSteps';
@@ -10,7 +12,7 @@ export type SearchTarget =
   | { type: 'path'; id: PracticePath['id']; step: string }
   | { type: 'tool'; id: ToolId }
   | { type: 'song'; id: string }
-  | { type: 'ideas'; month: number }
+  | { type: 'ideas'; month: number; week?: number }
   | { type: 'programme' };
 
 /** L'ordre des groupes, à note égale. */
@@ -82,7 +84,12 @@ export function buildIndex(dataset: CourseDataset, songs: SearchSong[] = []): Se
     known.add(fold(s.title));
     // Déjà importée : elle est dans « Tes chansons ».
     if (songs.some((mine) => !mine.deletedAt && sameSong(mine, s))) continue;
-    out.push(entry(`idee-${fold(s.title)}`, 'Vraies chansons', `${s.title}, ${s.artist}`, `Idée du mois ${phase.month}, à importer`, { type: 'ideas', month: phase.month }, 'chanson', s.focus));
+    out.push(entry(`idee-${fold(s.title)}`, 'Vraies chansons', `${s.title}, ${s.artist}`, `Idée du mois ${phase.month}, à importer`, { type: 'ideas', month: phase.month, week: dataset.weeks.find((w) => w.mois === phase.month && advisedWeeks(dataset, s).includes(w.semaine))?.semaine }, 'chanson', s.focus));
+  }
+  for (const week of dataset.weeks) for (const s of SONG_IDEAS[week.semaine - 1] ?? []) {
+    known.add(fold(s.title));
+    if (songs.some((mine) => !mine.deletedAt && sameSong(mine, s))) continue;
+    out.push(entry(`idee-${fold(s.title)}`, 'Vraies chansons', `${s.title}, ${s.artist}`, `Idée de la semaine ${week.semaine}, à importer`, { type: 'ideas', month: week.mois, week: week.semaine }, `chanson ${s.style}`, s.work));
   }
   for (const week of dataset.weeks) {
     const seen = new Set<string>();

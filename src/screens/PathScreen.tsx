@@ -80,7 +80,7 @@ export function PathScreen({ path, stepId, progress, onOpenStep, onOpenSong, onP
                     {n.etapes.map((s) => (
                       <li key={s.id}>
                         <button type="button" onClick={() => onOpenStep(s.id)} className="flex min-h-12 w-full items-center gap-3 text-left text-base text-ink hover:text-white">
-                          <span className="min-w-0 flex-1 py-2">{s.nom}{s.plan && <span className="block text-sm text-muted">{s.infos[0].texte}</span>}</span>
+                          <span className="min-w-0 flex-1 py-2">{s.nom}{isSongs && <span className="block text-sm text-muted">{s.infos[0].texte}</span>}</span>
                           {s.id === lastStep && <span className="shrink-0 text-sm text-accent-ink">tu étais ici</span>}
                           {isStepDone(s, progress) ? <span className="inline-flex shrink-0 items-center gap-1 text-sm text-success"><Check className="h-4 w-4" /> réussi</span> : <ChevronRight className="h-4 w-4 shrink-0 text-muted" />}
                         </button>

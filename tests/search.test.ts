@@ -50,7 +50,7 @@ test('ce qu’on tape trouve ce qu’on cherche', () => {
 
 test('une idée de chanson mène au bon mois, et disparaît une fois importée', () => {
   const zombie = index.find((e) => e.title.startsWith('Zombie'))!;
-  assert.deepEqual(zombie.target, { type: 'ideas', month: 3 });
+  assert.deepEqual(zombie.target, { type: 'ideas', month: 3, week: 10 });
   const after = buildIndex(dataset, [{ id: 'z', title: 'Zombie', artist: 'The Cranberries' }]);
   assert.deepEqual(after.filter((e) => /^Zombie/.test(e.title)).map((e) => e.group), ['Tes chansons']);
 });

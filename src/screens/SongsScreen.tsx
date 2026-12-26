@@ -1,11 +1,16 @@
-import { Check, ChevronRight, Download, Ellipsis, ExternalLink, Folder, FolderPlus, Play, Search, Star, Trash2, Upload } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ArrowLeft, ChevronRight, Folder, FolderPlus, Play, Search, Star, Trash2, Upload } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { REAL_SONG_ROADMAP, type CourseDataset } from '../features/pedagogy/courseModel';
-import { advisedWeeks, placesText, songPlaces } from '../features/pedagogy/songPlaces';
-import galluHead from '../assets/images/gallu-tete.webp';
-import { downloadSong, type LibraryFolder, type LibrarySong, type SongMastery } from '../lib/libraryStore';
-import { songLevel } from '../lib/songCoach';
-import { ownedSong, sameSong } from '../lib/songMatch';
+import type { CourseProgressState } from '../features/pedagogy/courseProgressStore';
+import { expressFor, type Express } from '../features/pedagogy/express';
+import { byFit, seenIn, type SongFit } from '../features/pedagogy/songFit';
+import { fitText, passageRange } from '../features/pedagogy/songPlaces';
+import { useSongFits } from '../features/pedagogy/useSongFits';
+import { SongIdeas } from '../components/SongIdeas';
+import { ideasOf } from '../features/pedagogy/songIdeas';
+import { SongSheet, type PlayRange } from '../components/SongSheet';
+import type { LibraryFolder, LibrarySong } from '../lib/libraryStore';
+import { sameSong } from '../lib/songMatch';
 
 interface SongsScreenProps {
   /** Prochain morceau fourni avec l'application. */
@@ -14,9 +19,10 @@ interface SongsScreenProps {
   songs: LibrarySong[];
   folders: LibraryFolder[];
   dataset: CourseDataset | null;
+  progress: CourseProgressState;
   /** Semaine du programme où en est l'élève. */
   week: number;
-  onPlay: (song: LibrarySong) => void;
+  onPlay: (song: LibrarySong, range?: PlayRange) => void;
   onImport: () => void;
   onUpdate: (songId: string, patch: Partial<Pick<LibrarySong, 'folderId' | 'mastery' | 'favorite'>>) => void;
   onTrash: (songIds: string[]) => void;
@@ -24,17 +30,26 @@ interface SongsScreenProps {
   onDelete: (songIds: string[]) => void;
   onCreateFolder: (name: string) => void;
   onDeleteFolder: (folderId: string) => void;
-  /** Mois des idées à montrer tout de suite : on vient de la recherche. */
-  showIdeas?: number;
+  onExpress: (express: Express) => void;
+  /** Idées à montrer tout de suite, on vient de la recherche : le mois, et la semaine si on la connaît. */
+  showIdeas?: { month: number; week?: number };
+  /** On vient d'une leçon : y retourner. */
+  onLesson?: () => void;
+  /** Le bouton retour du navigateur ferme d'abord la fiche ouverte. */
+  back: MutableRefObject<(() => void) | null>;
 }
 
-type Sort = 'recent' | 'title' | 'easy';
-const LEVELS = ['Facile', 'Moyen', 'Rapide'] as const;
-const LEVEL_CLS = ['text-success', 'text-ink', 'text-warning'];
-const MASTERY: [SongMastery, string][] = [['nouveau', 'À découvrir'], ['en_cours', 'En travail'], ['maitrise', 'Je la joue']];
-/** Avec moins de chansons, tout se voit d'un coup d'œil : ni recherche, ni tri. */
+type Row = { song: LibrarySong; fit: SongFit | null | undefined };
+/** Dans l'ordre où l'on peut jouer. */
+const GROUPS: { id: SongFit['group'] | 'sans'; nom: string; texte?: string }[] = [
+  { id: 'prete', nom: 'Prêtes', texte: 'Tu as déjà un passage à jouer.' },
+  { id: 'proche', nom: 'À une petite chose près' },
+  { id: 'tard', nom: 'Plus tard', texte: 'Tu peux quand même toutes les ouvrir.' },
+  { id: 'sans', nom: 'Sans bilan', texte: 'Ces fichiers ne disent pas ce que joue la basse. Tu peux les jouer.' },
+];
+/** Avec moins de chansons, tout se voit d'un coup d'œil : pas de recherche. */
 const MANY = 6;
-const FIRST = 8;
+const FIRST = 4;
 
 const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? 's' : ''}`;
 const fold = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/œ/g, 'oe');
@@ -71,34 +86,10 @@ function Drawer({ title, hint, children }: { title: string; hint: string; childr
   );
 }
 
-/** Où cette chanson sert dans le cours, cherché seulement quand on ouvre ses réglages. */
-function InCourse({ song, dataset, week }: { song: LibrarySong; dataset: CourseDataset; week: number }) {
-  const [lines, setLines] = useState<string[] | null>(null);
-  const { id, title, artist } = song;
-  const latest = useRef(song);
-  latest.current = song;
-  useEffect(() => {
-    const stop = new AbortController();
-    setLines(null);
-    songPlaces(dataset, latest.current, week, stop.signal).then((p) => { if (p && !stop.signal.aborted) setLines(placesText(p, week)); }, () => { if (!stop.signal.aborted) setLines([]); });
-    return () => stop.abort();
-  }, [dataset, id, title, artist, week]);
-  if (lines?.length === 0) return null;
-  return (
-    <div className="flex items-start gap-3" role="status">
-      <img src={galluHead} alt="" className="h-10 w-10 shrink-0" />
-      <div>
-        <p className="text-sm text-muted">Dans ton cours</p>
-        {lines ? lines.map((t) => <p key={t} className="text-base leading-relaxed text-ink">{t}</p>) : <p className="shimmer text-base">Gallu cherche…</p>}
-      </div>
-    </div>
-  );
-}
-
 /** Ce qu'on regardait en ouvrant une chanson : on le retrouve au retour. */
-let left: { scroll: number; query: string; sort: Sort; filter: string; all: boolean; month?: number } | null = null;
+let left: { scroll: number; query: string; filter: string; all: string[]; month?: number; sheet?: string } | null = null;
 
-export function SongsScreen({ builtIn, onOpenBuiltIn, songs, folders, dataset, week, onPlay, onImport, onUpdate, onTrash, onRestore, onDelete, onCreateFolder, onDeleteFolder, showIdeas }: SongsScreenProps) {
+export function SongsScreen({ builtIn, onOpenBuiltIn, songs, folders, dataset, progress, week, onPlay, onImport, onUpdate, onTrash, onRestore, onDelete, onCreateFolder, onDeleteFolder, onExpress, showIdeas, onLesson, back }: SongsScreenProps) {
   const ideas = useRef<HTMLElement>(null);
   const [was] = useState(() => (showIdeas ? null : left));
   useEffect(() => {
@@ -107,17 +98,20 @@ export function SongsScreen({ builtIn, onOpenBuiltIn, songs, folders, dataset, w
     left = null;
   }, [showIdeas, was]);
   const [query, setQuery] = useState(was?.query ?? '');
-  const [sort, setSort] = useState<Sort>(was?.sort ?? 'recent');
   const [filter, setFilter] = useState(was?.filter ?? 'all');
-  const [all, setAll] = useState(was?.all ?? false);
-  /** Chanson dont les réglages sont ouverts. */
-  const [open, setOpen] = useState<string | null>(null);
+  const [all, setAll] = useState<string[]>(was?.all ?? []);
+  /** Chanson dont la fiche est ouverte, et l'endroit de la liste où revenir. */
+  const [sheet, setSheet] = useState<string | null>(was?.sheet ?? null);
+  const from = useRef(was?.scroll ?? 0);
+  const fits = useSongFits(dataset, progress, songs);
   const [undo, setUndo] = useState<{ ids: string[]; text: string } | null>(null);
   const [ask, setAsk] = useState<string | null>(null);
   const [folderName, setFolderName] = useState('');
-  const [ideaMonth, setIdeaMonth] = useState<number | undefined>(showIdeas ?? was?.month);
+  const [ideaMonth, setIdeaMonth] = useState<number | undefined>(showIdeas?.month ?? was?.month);
 
-  const rows = useMemo(() => songs.filter((s) => !s.deletedAt).map((song) => ({ song, level: songLevel(song), advised: dataset ? advisedWeeks(dataset, song) : [] })), [songs, dataset]);
+  const rows = useMemo(() => songs.filter((s) => !s.deletedAt).map((song): Row => ({ song, fit: fits?.get(song.id) })), [songs, fits]);
+  const seen = useMemo(() => dataset && seenIn(dataset, progress), [dataset, progress]);
+  const express = useMemo(() => { const song = songs.find((x) => x.id === sheet); return song && dataset && seen ? expressFor(dataset, song, seen) : null; }, [songs, sheet, dataset, seen]);
   const month = dataset?.weeks.find((w) => w.semaine === week)?.mois ?? 1;
   const trash = useMemo(() => songs.filter((s) => s.deletedAt).sort((a, b) => b.deletedAt! - a.deletedAt!), [songs]);
   const inFolder = (id: string) => rows.filter(({ song }) => song.folderId === id).length;
@@ -134,11 +128,8 @@ export function SongsScreen({ builtIn, onOpenBuiltIn, songs, folders, dataset, w
   const search = many ? fold(query.trim()) : '';
   const matching = rows
     .filter(({ song }) => (active === 'all' || (active === 'stars' ? song.favorite : song.folderId === active)) && search.split(/\s+/).every((w) => fold(`${song.title} ${song.artist}`).includes(w)))
-    .sort((a, b) =>
-      many && sort === 'title' ? a.song.title.localeCompare(b.song.title, 'fr')
-      : many && sort === 'easy' ? (a.level ?? 9) - (b.level ?? 9)
-      : (b.song.lastPlayedAt ?? b.song.createdAt) - (a.song.lastPlayedAt ?? a.song.createdAt));
-  const shown = all || search ? matching : matching.slice(0, FIRST);
+    .sort((a, b) => (a.fit && b.fit ? byFit(a.fit, b.fit) : 0) || (b.song.lastPlayedAt ?? b.song.createdAt) - (a.song.lastPlayedAt ?? a.song.createdAt));
+  const groupOf = ({ fit }: Row) => fit?.group ?? 'sans';
   const phase = REAL_SONG_ROADMAP.find((p) => p.month === (ideaMonth ?? month)) ?? REAL_SONG_ROADMAP[0];
 
   // Une question qui se ferme rend la main au bouton qui l'a posée, ou au titre du bloc.
@@ -161,32 +152,41 @@ export function SongsScreen({ builtIn, onOpenBuiltIn, songs, folders, dataset, w
   }, [undo]);
   const focusOn = (id: string) => page.current?.querySelector<HTMLElement>(id)?.focus({ preventScroll: true });
 
-  const play = (song: LibrarySong) => {
-    left = { scroll: window.scrollY, query, sort, filter, all, month: ideaMonth };
-    onPlay(song);
+  const play = (song: LibrarySong, range?: PlayRange) => {
+    left = { scroll: sheet ? from.current : window.scrollY, query, filter, all, month: ideaMonth, sheet: sheet ?? undefined };
+    onPlay(song, range);
   };
+  const openSheet = (id: string) => { from.current = window.scrollY; setSheet(id); window.scrollTo({ top: 0 }); };
+  const closeSheet = () => { setSheet(null); requestAnimationFrame(() => window.scrollTo({ top: from.current })); };
   const throwAway = (list: LibrarySong[]) => {
-    setOpen(null);
+    setSheet(null);
     setAsk(null);
     onTrash(list.map((s) => s.id));
     setUndo({ ids: list.map((s) => s.id), text: list.length === 1 ? `« ${list[0].title} » est dans la corbeille.` : `${list.length} chansons sont dans la corbeille.` });
   };
 
+  useEffect(() => { back.current = sheet ? closeSheet : null; return () => { back.current = null; }; });
+  const opened = rows.find(({ song }) => song.id === sheet);
+  if (opened) return <SongSheet express={express} expressDone={Boolean(express && seen?.hands.includes(express.low))} onExpress={() => { left = { scroll: from.current, query, filter, all, month: ideaMonth, sheet: opened.song.id }; onExpress(express!); }} song={opened.song} fit={fits ? opened.fit ?? null : undefined} dataset={dataset} folders={folders} onPlay={play} onUpdate={(patch) => onUpdate(opened.song.id, patch)} onTrash={() => throwAway([opened.song])} onBack={closeSheet} />;
+
+  const appSongs = builtIn && (
+    <section className="card mt-5">
+      <h2 className="text-section font-bold text-white">Les morceaux de l’application</h2>
+      <p className="mt-1 text-base leading-relaxed text-ink">{builtIn.total} morceaux à jouer avec un groupe, dont des airs que tu connais. Tous commencent par une version simple.</p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button type="button" className={`btn ${rows.length > 0 ? 'btn-secondary' : 'btn-primary'}`} onClick={() => onOpenBuiltIn(false)}>Ouvrir « {builtIn.title} »</button>
+        <button type="button" className="btn btn-quiet" onClick={() => onOpenBuiltIn(true)}>Voir les {builtIn.total} morceaux</button>
+      </div>
+    </section>
+  );
+
   return (
     <div ref={page} className="mx-auto max-w-read pb-10 pt-4 sm:pt-8">
+      {onLesson && <button type="button" className="btn btn-quiet -ml-2 mb-1" onClick={onLesson}><ArrowLeft className="h-5 w-5" /> Revenir à ma séance</button>}
       <h1 className="text-page font-bold text-white">Morceaux</h1>
-      {builtIn && (
-        <section className="card mt-5">
-          <h2 className="text-section font-bold text-white">Les morceaux de l’application</h2>
-          <p className="mt-1 text-base leading-relaxed text-ink">{builtIn.total} morceaux à jouer avec un groupe. Chacun a une version simple : tu peux commencer aujourd’hui.</p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" className="btn btn-primary" onClick={() => onOpenBuiltIn(false)}>Ouvrir « {builtIn.title} »</button>
-            <button type="button" className="btn btn-quiet" onClick={() => onOpenBuiltIn(true)}>Voir les {builtIn.total} morceaux</button>
-          </div>
-        </section>
-      )}
+      {rows.length === 0 && appSongs}
 
-      <section className="mt-10" aria-labelledby="mes-chansons">
+      <section className={rows.length > 0 ? 'mt-6' : 'mt-10'} aria-labelledby="mes-chansons">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="mes-chansons" tabIndex={-1} className="outline-none text-section font-bold text-white">Mes chansons</h2>
           <button type="button" className="btn btn-secondary" onClick={onImport}><Upload className="h-5 w-5" /> Importer une chanson</button>
@@ -203,11 +203,6 @@ export function SongsScreen({ builtIn, onOpenBuiltIn, songs, folders, dataset, w
               <Search className="pointer-events-none absolute left-3 top-3 h-5 w-5 text-muted" />
               <input type="search" aria-label="Chercher une chanson" placeholder="Chercher" value={query} onChange={(e) => setQuery(e.target.value)} className="field w-full pl-11" />
             </label>
-            <select aria-label="Trier" value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="field">
-              <option value="recent">Récentes d’abord</option>
-              <option value="easy">Faciles d’abord</option>
-              <option value="title">Par titre</option>
-            </select>
           </div>
         )}
         {filters.length > 0 && (
@@ -220,99 +215,65 @@ export function SongsScreen({ builtIn, onOpenBuiltIn, songs, folders, dataset, w
           </div>
         )}
 
-        {shown.length > 0 && (
-          <ul className="mt-3 divide-y divide-line">
-            {shown.map(({ song, level, advised }) => {
-              const state = MASTERY.find(([id]) => id === song.mastery);
-              return (
-                <li key={song.id}>
-                  <div className="flex items-center gap-1">
-                    <button type="button" onClick={() => play(song)} className="flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2 text-left">
+        {rows.length > 0 && !fits && <p className="shimmer mt-5 text-base" role="status">Gallu regarde tes chansons…</p>}
+        {fits && GROUPS.map((g) => {
+          const list = matching.filter((r) => groupOf(r) === g.id);
+          if (list.length === 0) return null;
+          const shown = search || all.includes(g.id) ? list : list.slice(0, FIRST);
+          return (
+            <section key={g.id} className="mt-7" aria-labelledby={`groupe-${g.id}`}>
+              <h3 id={`groupe-${g.id}`} className="text-lead font-semibold text-white">{g.nom} <span className="font-normal text-muted">{list.length}</span></h3>
+              {g.texte && <p className="text-sm text-muted">{g.texte}</p>}
+              <ul className="mt-1 divide-y divide-line">
+                {shown.map(({ song, fit }) => (
+                  <li key={song.id} className="flex items-center gap-2">
+                    <button type="button" data-song={song.id} onClick={() => openSheet(song.id)} className="flex min-h-16 min-w-0 flex-1 items-center gap-3 py-3 text-left">
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2 text-base font-semibold text-white">
                           <span className="line-clamp-2">{song.title}</span>
                           {song.favorite && <Star className="h-4 w-4 shrink-0 fill-current text-accent-ink" aria-label="favori" />}
                         </span>
-                        <span className="block truncate text-sm text-muted">
-                          {song.artist} · {Math.round(song.tempoBpm)} BPM{state && state[0] !== 'nouveau' && <> · <span className={state[0] === 'maitrise' ? 'text-success' : 'text-ink'}>{state[1].toLowerCase()}</span></>}
-                        </span>
-                        {advised.includes(week) && <span className="block text-sm text-accent-ink">Chanson de ta semaine</span>}
+                        <span className="block truncate text-sm text-muted">{song.artist}{song.mastery === 'maitrise' && <> · <span className="text-success">je la joue</span></>}{song.mastery === 'en_cours' && ' · en travail'}</span>
+                        {fit && <span className="block text-sm leading-relaxed text-ink">{fitText(fit)}</span>}
                       </span>
-                      {level !== null && <span className={`shrink-0 text-sm ${LEVEL_CLS[level]}`}>{LEVELS[level]}</span>}
+                      {fit && fit.percent > 0 && <span className="shrink-0 text-sm tabular-nums text-muted" title="Notions déjà vues"><span className="sr-only">Notions déjà vues : </span>{fit.percent} %</span>}
+                      <ChevronRight className="h-5 w-5 shrink-0 text-muted" />
                     </button>
-                    <button type="button" className="btn btn-quiet min-w-11 px-0" aria-expanded={open === song.id} aria-label={`Ranger ${song.title}`} onClick={() => setOpen(open === song.id ? null : song.id)}><Ellipsis className="h-5 w-5" /></button>
-                  </div>
-                  {open === song.id && (
-                    <div className="mb-4 space-y-4 rounded-xl bg-surface p-4">
-                      {dataset && <InCourse song={song} dataset={dataset} week={week} />}
-                      <div>
-                        <p className="text-sm text-muted">Où en es-tu ?</p>
-                        <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={`Où en es-tu avec ${song.title} ?`}>
-                          {MASTERY.map(([id, label]) => <button key={id} type="button" className="btn btn-secondary" aria-pressed={song.mastery === id} onClick={() => onUpdate(song.id, { mastery: id })}>{label}</button>)}
-                        </div>
-                      </div>
-                      {folders.length > 1 && (
-                        <label className="block text-sm text-muted">
-                          Dossier
-                          <select className="field mt-2 block w-full text-white sm:w-72" value={song.folderId} onChange={(e) => onUpdate(song.id, { folderId: e.target.value })}>
-                            {!folders.some((f) => f.id === song.folderId) && <option value={song.folderId}>Aucun</option>}
-                            {folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-                          </select>
-                        </label>
-                      )}
-                      <div className="flex flex-wrap gap-x-1 gap-y-2 border-t border-line pt-3">
-                        <button type="button" className="btn btn-quiet" aria-pressed={song.favorite} onClick={() => onUpdate(song.id, { favorite: !song.favorite })}><Star className={`h-5 w-5 ${song.favorite ? 'fill-current' : ''}`} /> Favori</button>
-                        <button type="button" className="btn btn-quiet" onClick={() => downloadSong(song)}><Download className="h-5 w-5" /> Télécharger</button>
-                        <button type="button" className="btn btn-quiet" onClick={() => throwAway([song])}><Trash2 className="h-5 w-5" /> Mettre à la corbeille</button>
-                      </div>
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        {shown.length < matching.length && <button type="button" className="btn btn-quiet -ml-2 mt-2" onClick={() => setAll(true)}>Voir mes {matching.length} chansons</button>}
+                    {fit?.passages[0] && <button type="button" className="btn btn-secondary shrink-0" aria-label={`Jouer mon passage de ${song.title}`} onClick={() => play(song, passageRange(fit.passages[0]))}><Play className="h-5 w-5" /> <span className="hidden sm:inline">Mon passage</span></button>}
+                  </li>
+                ))}
+              </ul>
+              {shown.length < list.length && <button type="button" className="btn btn-quiet -ml-2 mt-1" onClick={() => setAll((x) => [...x, g.id])}>Voir les {list.length - shown.length} autres</button>}
+            </section>
+          );
+        })}
+        {fits && rows.length > 0 && <p className="mt-4 text-sm leading-relaxed text-muted">Le pourcentage : la part de la basse dont tu as déjà vu les notions au cours. La vitesse n’est pas comptée.</p>}
         {rows.length > 0 && matching.length === 0 && <p className="mt-5 text-base text-muted">Aucune chanson ne correspond à « {query} »{active !== 'all' && <> dans ce filtre. <button type="button" className="btn btn-quiet" onClick={() => setFilter('all')}>Chercher dans toutes</button></>}</p>}
       </section>
 
+      {rows.length > 0 && <div className="mt-10">{appSongs}</div>}
+
       <section className="mt-12 scroll-mt-4" aria-labelledby="idees" ref={ideas}>
         <h2 id="idees" className="text-section font-bold text-white">Des idées de chansons</h2>
-        <p className="mt-1 text-base leading-relaxed text-ink">Chaque mois du programme a les siennes. Trouve la tablature sur Songsterr, puis importe-la ici.</p>
+        <p className="mt-1 text-base leading-relaxed text-ink">Des styles différents pour chaque semaine du cours. Trouve la tablature sur Songsterr, puis importe-la ici.</p>
         <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Mois du programme">
           {REAL_SONG_ROADMAP.map((p) => (
             <button key={p.month} type="button" className="btn btn-secondary" aria-pressed={phase.month === p.month} onClick={() => setIdeaMonth(p.month)}>Mois {p.month}</button>
           ))}
         </div>
-        {phase.month === month && <p className="mt-3 text-sm text-muted">C’est le mois où tu en es.</p>}
+        <div className="mt-4 divide-y divide-line">
+          {dataset?.weeks.filter((w) => w.mois === phase.month).map((w) => (
+            <details key={w.semaine} className="group" open={w.semaine === (showIdeas?.week ?? week) || undefined}>
+              <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 text-base [&::-webkit-details-marker]:hidden">
+                <span className="flex-1 font-semibold text-white">Semaine {w.semaine} · {w.titre}</span>
+                {w.semaine === week && <span className="shrink-0 text-sm text-accent-ink">tu en es là</span>}
+                <ChevronRight className="h-5 w-5 shrink-0 text-muted transition-transform group-open:rotate-90" />
+              </summary>
+              <div className="pb-5"><SongIdeas ideas={ideasOf(w)} songs={songs} onOpen={(song) => openSheet(song.id)} /></div>
+            </details>
+          ))}
+        </div>
         {phase.note && <p className="mt-3 text-base leading-relaxed text-ink">{phase.note}</p>}
-        {phase.songs.length > 0 && (
-          <ul className="mt-2 divide-y divide-line">
-            {phase.songs.map((s) => {
-              const mine = ownedSong(songs, s);
-              return (
-                <li key={s.title} className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:gap-4">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-base font-semibold text-white">{s.title}</p>
-                    <p className="text-sm text-muted">{s.artist}</p>
-                    <p className="mt-1 text-base leading-relaxed text-ink">{s.focus}.</p>
-                    {s.again && <p className="text-sm leading-relaxed text-muted">Tu y reviens au mois {s.again.month} : {s.again.text}.</p>}
-                  </div>
-                  {mine ? (
-                    <div className="flex shrink-0 items-center gap-3">
-                      <span className="inline-flex items-center gap-1 text-sm text-success"><Check className="h-4 w-4" /> importée</span>
-                      <button type="button" className="btn btn-secondary" aria-label={`Jouer ${s.title}`} onClick={() => play(mine)}><Play className="h-5 w-5" /> Jouer</button>
-                    </div>
-                  ) : (
-                    <a href={`https://www.songsterr.com/?pattern=${encodeURIComponent(`${s.title} ${s.artist}`)}`} target="_blank" rel="noreferrer" aria-label={`Chercher ${s.title} sur Songsterr`} className="btn btn-quiet -ml-2 shrink-0 self-start sm:ml-0 sm:self-center">
-                      Chercher sur Songsterr <ExternalLink className="h-4 w-4" />
-                    </a>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
       </section>
 
       {songs.length > 0 && (
@@ -320,7 +281,7 @@ export function SongsScreen({ builtIn, onOpenBuiltIn, songs, folders, dataset, w
           <h2 id="ranger" tabIndex={-1} className="outline-none text-section font-bold text-white">Ranger</h2>
           <div className="mt-2 divide-y divide-line">
             <Drawer title="Dossiers" hint={folders.length > 0 ? String(folders.length) : 'aucun'}>
-              <p className="text-base leading-relaxed text-muted">Pour mettre une chanson dans un dossier, touche « … » à côté de son titre. Tu peux supprimer un dossier vide.</p>
+              <p className="text-base leading-relaxed text-muted">Pour mettre une chanson dans un dossier, ouvre-la : le choix est en bas de sa page. Tu peux supprimer un dossier vide.</p>
               <ul className="mt-2">
                 {folders.map((f) => {
                   const n = inFolder(f.id);
