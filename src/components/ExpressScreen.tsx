@@ -1,4 +1,5 @@
 import { ArrowLeft, ArrowRight, Check, Play } from 'lucide-react';
+import { useState } from 'react';
 import type { Express } from '../features/pedagogy/express';
 import { clickCounts } from '../lib/clickGuard';
 import { Gallu } from '../features/gallu/Gallu';
@@ -78,13 +79,12 @@ export function ExpressExercise({ x, title, fingers, onStep, onBack }: { x: Expr
   );
 }
 
-/** `calme` : la page a déjà son bouton principal. */
-function Footer({ onBack, onNext, calme = false }: { onBack: () => void; onNext: () => void; calme?: boolean }) {
+function Footer({ onBack, onNext, next = 'Étape suivante' }: { onBack: () => void; onNext: () => void; next?: string }) {
   return (
     <footer className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface">
       <div className="mx-auto flex min-h-[72px] max-w-bar items-center justify-between gap-2 px-4 sm:px-6">
         <button type="button" className="btn btn-quiet -ml-2" onClick={onBack} aria-label="Précédent"><ArrowLeft className="h-5 w-5" /> <span className="hidden sm:inline">Précédent</span></button>
-        <button type="button" className={`btn ${calme ? 'btn-secondary' : 'btn-primary'}`} onClick={() => { if (clickCounts()) onNext(); }}>Étape suivante <ArrowRight className="h-5 w-5" /></button>
+        <button type="button" className="btn btn-primary" onClick={() => { if (clickCounts()) onNext(); }}>{next} <ArrowRight className="h-5 w-5" /></button>
       </div>
     </footer>
   );
@@ -93,15 +93,19 @@ function Footer({ onBack, onNext, calme = false }: { onBack: () => void; onNext:
 /** Le plan, le geste, puis la fin. */
 export function ExpressScreen({ x, step, title, ready, onStep, onPlaySong, onBack }: { x: Express; step: 'plan' | 1 | 'fini' | 'pause'; title: string; /** Les bases du cours sont vues : le passage est ouvert. */ ready: boolean; onStep: (step: ExpressStep) => void; onPlaySong: () => void; onBack: () => void }) {
   const count = x.passage.endBar - x.passage.startBar + 1;
+  const [geste, setGeste] = useState(0);
   if (step === 1) {
+    // Comme en séance : la barre du bas mène d'un geste au suivant, puis à l'étape d'après.
+    const last = geste === x.gestes.length - 1;
+    const show = (i: number) => { setGeste(i); window.scrollTo({ top: 0 }); };
     return (
       <div className="mx-auto max-w-read pb-28 pt-3">
         <button type="button" className="btn btn-quiet -ml-2" onClick={onBack}><ArrowLeft className="h-5 w-5" /> {title}</button>
         <StepCount step={1} />
         <h1 className="mt-2 text-title font-bold leading-tight text-white">Le geste</h1>
-        <p className="mb-5 mt-2 text-base leading-relaxed text-ink">Prends ta basse et fais chaque étape sans te presser.</p>
-        <GestureGuide key={x.key} steps={x.gestes} sequence={x.suite} />
-        <Footer calme onBack={() => onStep(0)} onNext={() => onStep(2)} />
+        <p className="mb-4 mt-1 text-base leading-relaxed text-ink">Geste {geste + 1} sur {x.gestes.length}.{geste === 0 && ' Prends ta basse et fais-les sans te presser.'}</p>
+        <GestureGuide key={x.key} steps={x.gestes} sequence={x.suite} at={geste} />
+        <Footer next={last ? undefined : 'Geste suivant'} onBack={() => (geste > 0 ? show(geste - 1) : onStep(0))} onNext={() => (last ? onStep(2) : show(geste + 1))} />
       </div>
     );
   }

@@ -146,8 +146,9 @@
   z-index: 1;
 }
 
+/* Curseur et cadre passent derrière les notes : ils ne cachent jamais un chiffre. */
 .at-cursors {
-  z-index: 10 !important;
+  z-index: 0 !important;
   pointer-events: none;
 }
 
@@ -162,14 +163,12 @@
   pointer-events: none;
 }
 
-/* Songsterr-inspired continuously gliding green outline cursor pill */
+/* La note à jouer. alphaTab centre déjà le curseur sur elle, et le réduit en largeur : 60 px ici en font 13 à l'écran. */
 .at-cursor-beat {
-  width: 22px !important;
-  margin-left: -11px;
-  border: 2.5px solid #22c55e;
-  background: rgba(34, 197, 94, 0.14);
-  border-radius: 9999px;
-  box-shadow: 0 0 12px rgba(34, 197, 94, 0.35), inset 0 0 6px rgba(34, 197, 94, 0.18);
+  width: 60px !important;
+  border: solid #16a34a;
+  border-width: 0 8px;
+  background: rgba(22, 163, 74, 0.24);
   pointer-events: none;
   will-change: transform;
 }
@@ -182,14 +181,13 @@
 }
 
 .at-highlight * {
-  fill: #22c55e !important;
-  stroke: #22c55e !important;
+  fill: #166534 !important;
+  stroke: #166534 !important;
 }
 
+/* Le passage à jouer : une teinte, sans trait, pour ne barrer ni les numéros de mesure ni les textes. */
 .at-selection div {
-  background: rgba(102, 51, 153, 0.18);
-  border-top: 2px solid #663399;
-  border-bottom: 2px solid #663399;
+  background: rgba(102, 51, 153, 0.2);
 }
 
 /* Native dark score theme surface matching Songsterr matte charcoal */
@@ -202,10 +200,18 @@
   background: rgba(34, 197, 94, 0.06);
 }
 
+.at-wrap[data-score-theme="dark"] .at-cursor-beat {
+  border-color: #22c55e;
+  background: rgba(34, 197, 94, 0.28);
+}
+
+.at-wrap[data-score-theme="dark"] .at-highlight * {
+  fill: #86efac !important;
+  stroke: #86efac !important;
+}
+
 .at-wrap[data-score-theme="dark"] .at-selection div {
   background: rgba(167, 139, 250, 0.22);
-  border-top-color: #a78bfa;
-  border-bottom-color: #a78bfa;
 }
 
 /* Changement d'icône : jouer, pause, chargement, copié. Assez court pour ne jamais retarder le geste. */

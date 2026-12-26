@@ -11,6 +11,8 @@ export interface TimedLyricCue {
   text: string;
   altText?: string;
   joinPrev?: boolean;
+  /** Première syllabe après une séparation dans le texte. */
+  starts?: boolean;
 }
 
 interface LyricPhraseToken {
@@ -38,7 +40,18 @@ interface NormalizedLyricBlock {
 interface ParsedLyricUnit {
   text: string;
   altText?: string;
+  starts?: boolean;
 }
+
+/**
+ * Les auteurs n'écrivent pas tous les paroles de la même façon. Entre deux mots, un double espace peut vouloir dire :
+ * - `usuel` : saute une note ; un retour à la ligne ne saute rien, « a + b » se chante sur une seule note ;
+ * - `libre` : rien du tout, c'est une simple séparation (« Three Little Birds ») ;
+ * - `strict` : chaque espace en trop saute une note, fin de ligne comprise, et un « + » isolé aussi (« Get Lucky »).
+ */
+type LyricReading = 'usuel' | 'libre' | 'strict';
+/** Caractère invisible posé devant la première syllabe qui suit une séparation. */
+const START = '\u2063';
 
 function getTrackLyricBlocks(srcTrack: SongsterrTrack): NormalizedLyricBlock[] {
   const raw = srcTrack.newLyrics;
@@ -74,8 +87,8 @@ function getTrackLyricBlocks(srcTrack: SongsterrTrack): NormalizedLyricBlock[] {
  * "+" word merges ("kind+of"), "___" extenders, and "[Verse 1]" comments match Guitar Pro
  * and Songsterr beat-for-beat.
  */
-function parseSongsterrLyricChunks(raw: string): string[] {
-  const normalized = raw
+function parseSongsterrLyricChunks(raw: string, reading: LyricReading): string[] {
+  const plain = raw
     .replace(/\u00a0/g, ' ')
     .replace(/\r\n/g, '\n')
     .replace(/\t/g, ' ')
@@ -85,13 +98,19 @@ function parseSongsterrLyricChunks(raw: string): string[] {
     .replace(/( *)\[[^\]]*\]( *)/g, (_, before: string, after: string) =>
       before === ' ' && after === ' ' ? ' ' : `${before}${after}`
     )
-    // Separate attached extender underscores (e.g. "on___" -> "on ___") so alphaTab counts every skip beat
-    .replace(/([^\s\-_])(_+)/g, '$1 $2')
-    // Some authors put the hyphen before the next syllable ("a -way"): move it where alphaTab expects it
-    .replace(/([^\s\-_]) +-(?=[^\s\-_])/g, '$1- ')
-    .replace(/ +\+ +/g, '+')
     .replace(/^\n+/, '')
     .replace(/\s+$/, '');
+  const spaced = reading === 'strict'
+    ? plain
+        .replace(/ \+(?= )/g, ' _')
+        .replace(/(\S)(\s{2,}|\n)(?=\S)/g, (_, before: string, gap: string) => `${before} ${'_ '.repeat(gap.length - 1)}${START}`)
+    : plain.replace(/(\S)( {2,}|[^\S\n]*\n\s*)(?=[^\s\-_])/g, (_, before: string, gap: string) => `${before}${reading === 'libre' ? ' ' : gap}${START}`);
+  const normalized = spaced
+    // Separate attached extender underscores (e.g. "on___" -> "on ___") so alphaTab counts every skip beat
+    .replace(/([^\s\-_\u2063])(_+)/g, '$1 $2')
+    // Some authors put the hyphen before the next syllable ("a -way"): move it where alphaTab expects it
+    .replace(/([^\s\-_]) +-(?=[^\s\-_])/g, '$1- ')
+    .replace(/ +\+ +/g, '+');
 
   if (!normalized.trim()) return [];
   // alphaTab's Lyrics._parse skips flushing state 4 (trailing '-') at EOF unless followed by whitespace
@@ -123,7 +142,7 @@ function normalizePairToken(text: string): string {
  * >= 4 distinct words) while preserving any casing/word variation as `altText`.
  * Short intentional lyric repetitions ("yeah yeah", "oh oh", "la la") are never touched.
  */
-function collapseRepeatInterleavedChunks(chunks: string[]): ParsedLyricUnit[] {
+function collapseRepeatInterleavedChunks(chunks: string[], starts: boolean[]): ParsedLyricUnit[] {
   const units: ParsedLyricUnit[] = [];
   let i = 0;
 
@@ -151,15 +170,15 @@ function collapseRepeatInterleavedChunks(chunks: string[]): ParsedLyricUnit[] {
         const second = chunks[i + p * 2 + 1];
         units.push(
           second && second !== first
-            ? { text: first, altText: second }
-            : { text: first }
+            ? { text: first, altText: second, starts: starts[i + p * 2] }
+            : { text: first, starts: starts[i + p * 2] }
         );
       }
       i += pairCount * 2;
       continue;
     }
 
-    units.push({ text: chunks[i] });
+    units.push({ text: chunks[i], starts: starts[i] });
     i++;
   }
 
@@ -209,6 +228,58 @@ function getBeatLocation(
     tickInBar,
     barDuration,
   };
+}
+
+interface PlacedUnit {
+  beat: alphaTab.model.Beat;
+  unit: ParsedLyricUnit;
+}
+
+/** Pose chaque syllabe sur la note chantée suivante, et compte les phrases qui commencent bien après un silence. */
+function placeUnits(first: alphaTab.model.Beat | null, text: string, reading: LyricReading): { placed: PlacedUnit[]; onRest: number; phrases: number } {
+  const marked = parseSongsterrLyricChunks(text, reading);
+  const starts = marked.map((c) => c.startsWith(START));
+  const units = collapseRepeatInterleavedChunks(restoreSyllableHyphens(marked.map((c) => c.replaceAll(START, ''))), starts);
+  const placed: PlacedUnit[] = [];
+  let onRest = 0;
+  let phrases = 0;
+  let beat = first;
+  for (const unit of units) {
+    let rest = false;
+    // Strict Guitar Pro / alphaTab beat walking on Pass 1:
+    // skip empty/rest/grace beats, tied (held) notes that carry no new syllable, AND volta alternate endings that don't include ending #1.
+    while (beat) {
+      const silent = beat.isEmpty || beat.isRest || beat.notes.length === 0;
+      if (!silent && beat.graceType === alphaTab.model.GraceType.None && !isHeldNote(beat) && !isSkippedOnFirstPass(beat.voice?.bar)) break;
+      rest ||= silent;
+      beat = beat.nextBeat;
+    }
+    if (!beat) break;
+    if (unit.text) {
+      placed.push({ beat, unit });
+      if (unit.starts) {
+        phrases++;
+        if (rest) onRest++;
+      }
+    }
+    beat = beat.nextBeat;
+  }
+  return { placed, onRest, phrases };
+}
+
+/**
+ * Un chanteur respire entre deux phrases : la bonne lecture est celle où elles commencent après un silence de la mélodie.
+ * On ne quitte la lecture usuelle que si une autre gagne nettement, sans perdre de syllabe.
+ */
+function placeLyrics(first: alphaTab.model.Beat | null, text: string): PlacedUnit[] {
+  const usual = placeUnits(first, text, 'usuel');
+  let best = usual;
+  for (const reading of ['libre', 'strict'] as const) {
+    const other = placeUnits(first, text, reading);
+    const gain = other.onRest - usual.onRest;
+    if (gain >= 3 && gain >= usual.phrases * 0.15 && other.onRest > best.onRest && other.placed.length >= usual.placed.length) best = other;
+  }
+  return best.placed;
 }
 
 function barVocalSignature(bar: alphaTab.model.Bar | null | undefined): string {
@@ -289,11 +360,17 @@ function propagateIdenticalChorusLyrics(
     const len = end - bi;
     if (!hasAnyCue || len < 2) continue;
 
+    // Le refrain finit parfois sur les premiers mots du couplet : ils ne se recopient pas, leur suite manquerait.
+    const inside = Array.from({ length: len }, (_, k) => cuesByBar.get(bi + k) ?? []).flat();
+    const lastStart = inside.map((cue) => Boolean(cue.starts)).lastIndexOf(true);
+    const cutShort = lastStart > 0 && cuesByBar.get(end)?.[0]?.starts === false;
+    const kept = new Set(cutShort ? inside.slice(0, lastStart) : inside);
+
     const sigs: string[] = [];
     const relativeCues: Array<{ offset: number; tickInBar: number; text: string; altText?: string }> = [];
     for (let k = 0; k < len; k++) {
       sigs.push(barVocalSignature(bars[bi + k]));
-      for (const cue of cuesByBar.get(bi + k) ?? []) {
+      for (const cue of (cuesByBar.get(bi + k) ?? []).filter((c) => kept.has(c))) {
         relativeCues.push({
           offset: k,
           tickInBar: cue.tickInBar,
@@ -448,54 +525,29 @@ export function getLyricCues(
       const cuesByTick = new Map<number, TimedLyricCue>();
       for (const block of blocks) {
         if (block.startBar >= staff.bars.length) continue;
-        const rawChunks = parseSongsterrLyricChunks(block.text);
-        if (rawChunks.length === 0) continue;
-
-        const units = collapseRepeatInterleavedChunks(restoreSyllableHyphens(rawChunks));
-
-        let beat: alphaTab.model.Beat | null =
-          staff.bars[block.startBar]?.voices[0]?.beats[0] ?? null;
-
-        for (const unit of units) {
-          // Strict Guitar Pro / alphaTab beat walking on Pass 1:
-          // skip empty/rest/grace beats, tied (held) notes that carry no new syllable, AND volta alternate endings that don't include ending #1.
-          while (
-            beat &&
-            (beat.isEmpty ||
-              beat.isRest ||
-              beat.notes.length === 0 ||
-              beat.graceType !== alphaTab.model.GraceType.None ||
-              isHeldNote(beat) ||
-              isSkippedOnFirstPass(beat.voice?.bar))
-          ) {
-            beat = beat.nextBeat;
+        for (const { beat, unit } of placeLyrics(staff.bars[block.startBar]?.voices[0]?.beats[0] ?? null, block.text)) {
+          const loc = getBeatLocation(beat, score);
+          // A syllable lasts as long as its note is held, within the bar
+          for (let held = beat.nextBeat; held && isHeldNote(held); held = held.nextBeat) {
+            if (held.voice.bar.index !== loc.barIndex) break;
+            loc.endTick = Math.max(loc.endTick, getBeatLocation(held, score).endTick);
           }
-          if (!beat) break;
-
-          if (unit.text) {
-            const loc = getBeatLocation(beat, score);
-            // A syllable lasts as long as its note is held, within the bar
-            for (let held = beat.nextBeat; held && isHeldNote(held); held = held.nextBeat) {
-              if (held.voice.bar.index !== loc.barIndex) break;
-              loc.endTick = Math.max(loc.endTick, getBeatLocation(held, score).endTick);
-            }
-            const existing = cuesByTick.get(loc.tick);
-            if (!existing) {
-              cuesByTick.set(loc.tick, {
-                tick: loc.tick,
-                endTick: loc.endTick,
-                barIndex: loc.barIndex,
-                tickInBar: loc.tickInBar,
-                barDuration: loc.barDuration,
-                text: unit.text,
-                altText: unit.altText,
-              });
-            } else if (!existing.altText && unit.text !== existing.text) {
-              // Stacked multi-line newLyrics sharing the same startBar (Pass 1 on line 1, Pass 2 on line 2)
-              existing.altText = unit.text;
-            }
+          const existing = cuesByTick.get(loc.tick);
+          if (!existing) {
+            cuesByTick.set(loc.tick, {
+              tick: loc.tick,
+              endTick: loc.endTick,
+              barIndex: loc.barIndex,
+              tickInBar: loc.tickInBar,
+              barDuration: loc.barDuration,
+              text: unit.text,
+              altText: unit.altText,
+              starts: unit.starts,
+            });
+          } else if (!existing.altText && unit.text !== existing.text) {
+            // Stacked multi-line newLyrics sharing the same startBar (Pass 1 on line 1, Pass 2 on line 2)
+            existing.altText = unit.text;
           }
-          beat = beat.nextBeat;
         }
       }
 

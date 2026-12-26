@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import * as alphaTab from '@coderline/alphatab';
 import { applySongEffects } from '../src/lib/songEffects';
 import { songsterrJsonToMusicXml, type SongsterrExportFile } from '../src/lib/songsterrJson';
-import { DOT_LEVEL, dotLevel, markTabNotation, startFullRestsAtBarStart } from '../src/lib/tabNotation';
+import { DOT_LEVEL, dotLevel, markTabNotation, roomyRows, startFullRestsAtBarStart } from '../src/lib/tabNotation';
 
 const { ForceMergeWithNext: RELIE, ForceSplitToNext: SEPARE } = alphaTab.model.BeatBeamingMode;
 type B = Record<string, unknown>;
@@ -52,4 +52,14 @@ test('le curseur part du début d’une mesure de silence, et ne bouge pas aille
   const lookup = { staffSystems: [{ bars: [{ bars: [{ beats: bounds }] }] }] } as unknown as alphaTab.rendering.BoundsLookup;
   assert.equal(startFullRestsAtBarStart(lookup), 1);
   assert.deepEqual(bounds.map((b) => b.onNotesX), [100, 150]);
+});
+
+test('sur téléphone, une mesure de doubles croches prend toute la ligne, les autres vont deux par deux', () => {
+  const noires = Array.from({ length: 4 }, () => note(4, [1, 4], 5));
+  const doubles = Array.from({ length: 16 }, () => note(16, [1, 16], 5));
+  const score = load([noires, noires, noires, doubles, noires, noires, noires]);
+  assert.deepEqual(roomyRows(score, 8), { full: false });
+  assert.deepEqual(score.tracks[0].systemsLayout, [2, 1, 1, 2, 2]);
+  assert.deepEqual(roomyRows(load([noires, doubles]), 8), { full: true });
+  assert.equal(roomyRows(load([noires, noires]), 8), null);
 });

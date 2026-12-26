@@ -28,7 +28,7 @@ import { FreePlayer } from './components/FreePlayer';
 import { readSoundSource, saveSoundSource, shouldRealign, smoothDrift, type SoundSource } from './lib/videoSync';
 import { applySlapSounds } from './lib/slapSounds';
 import { applySongEffects } from './lib/songEffects';
-import { markTabNotation, startFullRestsAtBarStart } from './lib/tabNotation';
+import { markTabNotation, roomyRows, startFullRestsAtBarStart } from './lib/tabNotation';
 import { usePracticeClock } from './features/pedagogy/usePracticeClock';
 import { RatingBar } from './components/RatingBar';
 import type { ReplayItem } from './features/pedagogy/replay';
@@ -258,8 +258,15 @@ const normalBarsPerRow = () => (window.innerWidth < 640 ? 2 : 4);
  * Une dernière ligne complète prend toute la largeur, comme les autres : sinon ses mesures paraissent plus courtes,
  * alors qu'elles durent autant. Une ligne incomplète reste compacte : une seule mesure étirée tromperait aussi.
  */
-function fitLastRow(settings: alphaTab.Settings, score: alphaTab.model.Score | null): void {
+function fitRows(settings: alphaTab.Settings, score: alphaTab.model.Score | null, shown: number): void {
   const perRow = settings.display.barsPerRow;
+  // Sur téléphone, une mesure pleine de doubles croches prend toute la ligne.
+  const roomy = score && perRow === 2 && window.innerWidth < 640 ? roomyRows(score, window.innerWidth < 360 ? 6 : 8, shown) : null;
+  settings.display.systemsLayoutMode = roomy ? alphaTab.SystemsLayoutMode.UseModelLayout : alphaTab.SystemsLayoutMode.Automatic;
+  if (roomy) {
+    settings.display.lastSystemFillThreshold = roomy.full ? 0 : 1;
+    return;
+  }
   settings.display.lastSystemFillThreshold = score && perRow > 0 && score.masterBars.length % perRow === 0 ? 0 : 1;
 }
 
@@ -710,7 +717,7 @@ export default function App() {
       // Reserve clean vertical room below every TAB system row for Songsterr-style lyrics
       api.settings.display.systemPaddingBottom = showLyricsRef.current && lyricsAvailable ? 34 : 12;
       api.settings.display.lastSystemPaddingBottom = showLyricsRef.current && lyricsAvailable ? 42 : 16;
-      fitLastRow(api.settings, rawScore);
+      fitRows(api.settings, rawScore, visible[0] ?? 0);
       api.updateSettings();
 
       setConfigs(initialConfigs);
@@ -2188,7 +2195,7 @@ export default function App() {
       api.settings.display.barsPerRow = -1;
       api.settings.display.stretchForce = 1.0;
     }
-    fitLastRow(api.settings, scoreRef.current);
+    fitRows(api.settings, scoreRef.current, visibleIndexesRef.current[0] ?? 0);
     api.updateSettings();
     api.render();
   }

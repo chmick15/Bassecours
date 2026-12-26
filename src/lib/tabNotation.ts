@@ -83,3 +83,32 @@ export function startFullRestsAtBarStart(lookup: alphaTab.rendering.BoundsLookup
   }
   return moved;
 }
+
+const mostBeats = (bar: alphaTab.model.Bar) => Math.max(0, ...bar.voices.filter((v) => !v.isEmpty).map((v) => v.beats.length));
+
+/**
+ * Sur téléphone, les mesures vont deux par deux ; une mesure de plus de `max` notes prend toute la ligne, sinon ses
+ * chiffres se touchent. Rend la dernière ligne de la piste montrée, pleine ou non, ou null si aucune mesure n'est chargée.
+ */
+export function roomyRows(score: alphaTab.model.Score, max: number, shown = 0): { full: boolean } | null {
+  const rowsOf = (counts: number[]) => {
+    const rows: number[] = [];
+    for (let i = 0; i < counts.length; i += rows[rows.length - 1]) rows.push(counts[i] > max || (counts[i + 1] ?? 0) > max ? 1 : 2);
+    return rows;
+  };
+  const all = score.masterBars.map(() => 0);
+  const byTrack = score.tracks.map((track) => {
+    const counts = score.masterBars.map((_, i) => Math.max(0, ...track.staves.map((staff) => mostBeats(staff.bars[i]))));
+    counts.forEach((n, i) => { all[i] = Math.max(all[i], n); });
+    // Deux mesures sur une ligne se partagent la place selon leur nombre de notes.
+    track.staves.forEach((staff) => staff.bars.forEach((bar, i) => { bar.displayScale = Math.max(4, counts[i]); }));
+    track.systemsLayout = rowsOf(counts);
+    return counts;
+  });
+  if (!all.some((n) => n > max)) return null;
+  score.systemsLayout = rowsOf(all);
+  score.masterBars.forEach((bar, i) => { bar.displayScale = Math.max(4, all[i]); });
+  const counts = byTrack[shown] ?? all;
+  const used = rowsOf(counts).reduce((sum, n) => sum + n, 0);
+  return { full: used === counts.length && (rowsOf(counts).at(-1) === 2 || counts[counts.length - 1] > max) };
+}
