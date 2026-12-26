@@ -7,7 +7,7 @@ import type { Exo } from './parcoursContent.ts';
 
 /** Ce qu'on prépare le jour 5. Les textes décrivent ces mesures-là, pas le défi entier ; absents, ceux du défi conviennent. */
 interface Partie { mesures: number; consigne?: string; repere?: string }
-export interface Defi extends Exo { partie: Partie }
+interface Defi extends Exo { partie: Partie }
 
 const d = (nom: string, consigne: string, repere: string, critere: string, bpm: [number, number], tex: string, partie: Partie = { mesures: 4 }): Defi => ({ nom, consigne, repere, critere, bpm, tex, partie });
 

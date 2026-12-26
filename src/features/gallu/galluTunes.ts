@@ -2,7 +2,7 @@
  * Les airs que Gallu connaît : un clic, une note. Tous sont traditionnels, ou d'un auteur mort depuis plus de cent ans.
  * Les hauteurs sont en MIDI, dans le registre aigu de la basse pour qu'un petit haut-parleur les fasse entendre.
  */
-export interface GalluTune { titre: string; notes: number[] }
+interface GalluTune { titre: string; notes: number[] }
 
 export const GALLU_TUNES: GalluTune[] = [
   { titre: 'Hymne à la joie', notes: [52, 52, 53, 55, 55, 53, 52, 50, 48, 48, 50, 52, 52, 50, 50, 52, 52, 53, 55, 55, 53, 52, 50, 48, 48, 50, 52, 50, 48, 48] },
@@ -20,7 +20,7 @@ export const GALLU_TUNES: GalluTune[] = [
 /** Au-delà de cette pause, le clic suivant commence un autre air. */
 export const PAUSE_MS = 2500;
 
-export interface GalluNote { midi: number; titre: string; /** Rang dans l'air, à partir de 1. */ rang: number; fin: boolean }
+interface GalluNote { midi: number; titre: string; /** Rang dans l'air, à partir de 1. */ rang: number; fin: boolean }
 
 /** Un clic donne la note suivante. Tous les airs passent avant qu'un seul revienne, et jamais deux fois de suite le même. */
 export function createJukebox(random: () => number = Math.random) {

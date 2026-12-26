@@ -2,7 +2,7 @@
  * Ce que Gallu entend. Le lecteur écrit ici à chaque position ; l'avatar lit à chaque image.
  * Un simple objet partagé : passer par l'état de React redessinerait toute l'application 60 fois par seconde.
  */
-export type GalluEvent = 'bravo' | 'courage' | 'coucou' | 'pirouette' | 'rock' | 'joue' | 'final';
+type GalluEvent = 'bravo' | 'courage' | 'coucou' | 'pirouette' | 'rock' | 'joue' | 'final';
 
 export const galluBus = {
   playing: false,

@@ -176,7 +176,7 @@ export function detectBassPitchYin(
   };
 }
 
-export interface StringVerdict {
+interface StringVerdict {
   target: BassStringTarget;
   /** Écart avec la corde visée, en centièmes de demi-ton : négatif, elle est trop basse. */
   cents: number;

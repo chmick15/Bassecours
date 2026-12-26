@@ -10,7 +10,7 @@ import { getDueReviewQueue, latestReviews, sourceKey, type CourseProgressState }
 
 type StepKind = 'warmup' | 'learn' | 'quiz' | 'exercise' | 'memory' | 'ear' | 'song' | 'free' | 'review';
 
-export interface SessionStep {
+interface SessionStep {
   id: string;
   kind: StepKind;
   title: string;
@@ -87,7 +87,7 @@ export const playsFromMemory = (ex: CourseExercise): boolean =>
   (/Essaie d’abord de mémoire/.test(ex.description) && !/mesures? vides?/.test(ex.description)) || /^s(20-j\d-(a|b|c|defi)|\d\d-j\d-r20(a|b|c|defi))$/.test(ex.id);
 
 /** Dès la semaine 5, on lit la portée seule. */
-export const readsStaffOnly = (ex: CourseExercise): boolean => /^s\d\d-j\d-(r\d\d)?lecture$/.test(ex.id) && Number(/r(\d\d)/.exec(ex.id)?.[1] ?? ex.id.slice(1, 3)) >= 5;
+const readsStaffOnly = (ex: CourseExercise): boolean => /^s\d\d-j\d-(r\d\d)?lecture$/.test(ex.id) && Number(/r(\d\d)/.exec(ex.id)?.[1] ?? ex.id.slice(1, 3)) >= 5;
 
 /** Une lecture à vue ou un défi se joue une seule fois. */
 export const playedOnce = (ex: CourseExercise): boolean => (ex.id.endsWith('defi') && !/-j5-defi$/.test(ex.id)) || /^Lecture à vue/.test(ex.description);
@@ -156,7 +156,7 @@ export function startingBpm(progress: CourseProgressState, sessionId: string, ex
   return ex.paliers.find((p) => p > last) ?? Math.max(first, ex.paliers.at(-1) ?? last);
 }
 
-export interface WeekSpeed { name: string; from: number; to: number }
+interface WeekSpeed { name: string; from: number; to: number }
 
 /** Le plus grand gain de vitesse de la semaine, entre la première et la dernière fois où l'exercice a été réussi. */
 export function weekSpeed(progress: CourseProgressState, week: CourseWeek): WeekSpeed | null {
@@ -182,7 +182,7 @@ export function weekSpeed(progress: CourseProgressState, week: CourseWeek): Week
 export const weekChallenge = (week: CourseWeek): CourseExercise | undefined => week.seances.at(-1)?.exercices.find((e) => /^s\d\d-j6-defi$/.test(e.id));
 
 /** Bilan du mois : le même défi, la première fois et maintenant. `before` est null s'il n'était pas encore réussi. */
-export interface MonthReport { month: number; name: string; before: number | null; now: number }
+interface MonthReport { month: number; name: string; before: number | null; now: number }
 
 const speedsOf = (progress: CourseProgressState, sessionId: string, key: string) => progress.sessions[sessionId]?.declared.exerciseSpeedsDone[key] ?? [];
 const s2 = (n: number) => String(n).padStart(2, '0');
@@ -216,7 +216,7 @@ export function monthCheckBpm(progress: CourseProgressState, ex: CourseExercise)
   return ex.paliers.find((p) => p > best) ?? ex.paliers.at(-1)!;
 }
 
-export interface DayToRedo { sessionId: string; reason: string }
+interface DayToRedo { sessionId: string; reason: string }
 
 /**
  * Le défi n'est pas passé : le jour où se travaille l'exercice le plus fragile de la semaine.

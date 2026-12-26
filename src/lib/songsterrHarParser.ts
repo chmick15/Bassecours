@@ -75,14 +75,10 @@ interface ParsedHarSongCandidate {
   tempoBpm: number;
   trackCount: number;
   measureCount: number;
-  hasBassTrack: boolean;
   hasLyrics: boolean;
-  tags: string[];
   youtubeVideos: SongYoutubeVideo[];
   videoSyncPoints?: Record<string, SongVideoSyncPoint[]>;
-  suggestedStyle: string;
   bassTrackName?: string;
-  bassTuning?: number[];
   sourceUrl?: string;
   songJson: SongsterrExportFile;
   musicXml: string;
@@ -150,13 +146,6 @@ function detectBassInfoFromTracks(tracks: SongsterrTrack[]): {
     // A guitar imitating a bass is re-fingered on a standard 4-string bass by the player
     bassTuning: isRealBassTuning(bassTrack.tuning) ? bassTrack.tuning : undefined,
   };
-}
-
-export function formatTuningLabel(tuning?: number[]): string {
-  if (!tuning || tuning.length === 0) return 'Standard 4 cordes (E A D G)';
-  const names = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
-  const notes = [...tuning].reverse().map((m) => names[((m % 12) + 12) % 12]);
-  return `${tuning.length} cordes (${notes.join(' ')})`;
 }
 
 function extractYoutubeVideosFromMeta(videos?: SongsterrMetaVideo[]): SongYoutubeVideo[] {
@@ -238,24 +227,6 @@ function normalizeSongsterrTags(tags?: string[]): string[] {
     if (cleaned.size >= 10) break;
   }
   return [...cleaned];
-}
-
-function inferStyleFromTags(tags?: string[]): string {
-  if (!tags || tags.length === 0) return 'Rock Alternatif';
-  const primary = tags.slice(0, 4).join(' ').toLowerCase();
-  const all = tags.join(' ').toLowerCase();
-
-  for (const text of [primary, all]) {
-    if (/metal|hard\s*rock|thrash|grunge|heavy/.test(text)) return 'Metal / Hard Rock';
-    if (/funk|soul|disco|r&b|motown/.test(text)) return 'Funk / Soul';
-    if (/reggae|ska|dub/.test(text)) return 'Reggae / Ska';
-    if (/classic\s*rock|70s|60s|oldies|soft\s*rock/.test(text)) return 'Classic Rock';
-    if (/electronic|hip-hop|hip\s*hop/.test(text)) return 'Pop / Indie';
-    if (/alternative\s*rock|alt\s*rock|garage\s*rock|punk/.test(text)) return 'Rock Alternatif';
-    if (/jazz|blues/.test(text)) return 'Jazz / Blues';
-    if (/pop|indie/.test(text)) return 'Pop / Indie';
-  }
-  return 'Rock Alternatif';
 }
 
 function detectLyricsInTracks(tracks: SongsterrTrack[]): boolean {
@@ -380,7 +351,6 @@ export function parseSongsterrHar(rawInput: string, fallbackFileName = 'capture.
     const musicXml = songsterrJsonToMusicXml(songJson);
     const bassInfo = detectBassInfoFromTracks(songJson.tracks);
     const measureCount = Math.max(...songJson.tracks.map((t) => t.measures?.length ?? 0));
-    const tags = normalizeSongsterrTags(songJson.song?.tags);
     const youtubeVideos = Array.isArray(songJson.song?.videos) ? songJson.song.videos : [];
     const hasLyrics = detectLyricsInTracks(songJson.tracks);
     return [
@@ -393,14 +363,10 @@ export function parseSongsterrHar(rawInput: string, fallbackFileName = 'capture.
         tempoBpm: songJson.song?.tempoBpm || 120,
         trackCount: songJson.tracks.length,
         measureCount,
-        hasBassTrack: bassInfo.hasBassTrack,
         hasLyrics,
-        tags,
         youtubeVideos,
         videoSyncPoints: songJson.song?.videoSyncPoints,
-        suggestedStyle: inferStyleFromTags(tags),
         bassTrackName: bassInfo.bassTrackName,
-        bassTuning: bassInfo.bassTuning,
         sourceUrl: songJson.sourceUrl,
         songJson,
         musicXml,
@@ -473,13 +439,9 @@ export function parseSongsterrHar(rawInput: string, fallbackFileName = 'capture.
         tempoBpm,
         trackCount: songJson.tracks.length,
         measureCount,
-        hasBassTrack: bassInfo.hasBassTrack,
         hasLyrics,
-        tags: [],
         youtubeVideos: [],
-        suggestedStyle: 'Rock Alternatif',
         bassTrackName: bassInfo.bassTrackName,
-        bassTuning: bassInfo.bassTuning,
         songJson,
         musicXml,
       },
@@ -748,14 +710,10 @@ export function parseSongsterrHar(rawInput: string, fallbackFileName = 'capture.
       tempoBpm,
       trackCount: songJson.tracks.length,
       measureCount,
-      hasBassTrack: bassInfo.hasBassTrack,
       hasLyrics,
-      tags,
       youtubeVideos,
       videoSyncPoints: Object.keys(videoSyncPoints).length > 0 ? videoSyncPoints : undefined,
-      suggestedStyle: inferStyleFromTags(tags),
       bassTrackName: bassInfo.bassTrackName,
-      bassTuning: bassInfo.bassTuning,
       sourceUrl: pageUrl,
       songJson,
       musicXml,
@@ -793,10 +751,7 @@ export function refreshedSong(song: LibrarySong, cand: ParsedHarSongCandidate): 
   if (same(before, JSON.parse(JSON.stringify(after))) && same(sync, song.youtubeSyncPoints ?? {})) return null;
   return {
     ...song,
-    measureCount: cand.measureCount,
     trackCount: cand.trackCount,
-    hasBassTrack: cand.hasBassTrack,
-    hasLyrics: cand.hasLyrics,
     youtubeVideos: cand.youtubeVideos.length > 0 ? cand.youtubeVideos : song.youtubeVideos,
     selectedYoutubeVideoId: song.selectedYoutubeVideoId || cand.youtubeVideos[0]?.videoId,
     youtubeSyncPoints: sync,

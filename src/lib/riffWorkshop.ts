@@ -10,7 +10,7 @@ import { pickBassTrack, readTempos, type SongsterrExportFile } from './songsterr
 type Exercise = PathStep['exercices'][number];
 /** Une attaque. `at` et `len` se comptent en triples croches : 32 par mesure, la précision des tablatures. */
 interface Hit { at: number; len: number; short: boolean; string: number; fret: number; midi: number; dead: boolean; thumb: boolean; finger: number }
-export interface RiffWorkshop {
+interface RiffWorkshop {
   exercices: Exercise[];
   /** Pour chaque mesure : notes, rythme, gestes (rangs dans `exercices`). */
   mesures: { notes: number; rythme: number; slap: number }[];

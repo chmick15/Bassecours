@@ -126,7 +126,7 @@ import {
 } from './lib/libraryStore';
 import { playBassReferenceMidi } from './lib/bassTonePlayer';
 import { exportScoreToPdf } from './lib/pdfExporter';
-import { formatTuningLabel, parseSongsterrHar, refreshedSong } from './lib/songsterrHarParser';
+import { parseSongsterrHar, refreshedSong } from './lib/songsterrHarParser';
 import {
   buildLyricPhrases,
   buildPlaybackLyricCues,
@@ -2486,7 +2486,7 @@ export default function App() {
   }
 
   async function batchImportEntries(
-    items: Array<{ fileName: string; bytes: Uint8Array; sourceLabel?: string }>,
+    items: Array<{ fileName: string; bytes: Uint8Array }>,
     source: SongSourceType
   ): Promise<ImportReport> {
     const added: LibrarySong[] = [];
@@ -2530,22 +2530,15 @@ export default function App() {
             const saved = await handleSaveSongToLibrary({
               title: cand.title,
               artist: cand.artist,
-              style: 'Rock Alternatif',
               folderId: '',
-              difficulty: 'Intermédiaire',
               mastery: 'nouveau',
               favorite: false,
               tempoBpm: cand.tempoBpm,
-              tuningLabel: formatTuningLabel(cand.bassTuning),
-              measureCount: cand.measureCount,
               trackCount: cand.trackCount,
-              hasBassTrack: cand.hasBassTrack,
               source,
               fileFormat: 'musicxml',
               fileName: `${slug}.musicxml`,
               songsterrSongId: cand.songId,
-              hasLyrics: cand.hasLyrics,
-              tags: cand.tags,
               youtubeVideos: cand.youtubeVideos,
               selectedYoutubeVideoId:
                 cand.youtubeVideos.find((v) => v.feature === 'official')?.videoId ??
@@ -2580,7 +2573,6 @@ export default function App() {
           payload = uint8ToBase64(item.bytes);
         }
 
-        const initialCfgs = buildInitialAdaptations(parsed);
         const title = parsed.title?.trim() || item.fileName.replace(/\.[^.]+$/, '');
         const artist = parsed.artist?.trim() || 'Artiste inconnu';
         const dup = findDuplicateSong(librarySongsRef.current, { title, artist, payload });
@@ -2589,20 +2581,14 @@ export default function App() {
           continue;
         }
 
-        const bassTr = parsed.tracks.find((t) => initialCfgs[t.index]?.role === 'bass');
         const saved = await handleSaveSongToLibrary({
           title,
           artist,
-          style: 'Rock Alternatif',
           folderId: '',
-          difficulty: 'Intermédiaire',
           mastery: 'nouveau',
           favorite: false,
           tempoBpm: Math.round(parsed.tempo || 120),
-          tuningLabel: formatTuningLabel(bassTr?.staves[0]?.tuning),
-          measureCount: parsed.masterBars.length,
           trackCount: parsed.tracks.length,
-          hasBassTrack: Boolean(bassTr),
           source,
           fileFormat,
           fileName: item.fileName,
@@ -2628,8 +2614,7 @@ export default function App() {
   }
 
   async function handleSaveSongToLibrary(
-    songData: Omit<LibrarySong, 'id' | 'createdAt'>,
-    newFolderName?: string
+    songData: Omit<LibrarySong, 'id' | 'createdAt'>
   ): Promise<LibrarySong> {
     const duplicate = findDuplicateSong(librarySongsRef.current, {
       title: songData.title,
@@ -2645,16 +2630,7 @@ export default function App() {
     }
 
     let targetFolderId = songData.folderId;
-    if (newFolderName) {
-      const folder: LibraryFolder = {
-        id: `folder-${Date.now()}`,
-        name: newFolderName,
-        createdAt: Date.now(),
-      };
-      await saveLibraryFolder(folder);
-      setFolders((prev) => [...prev, folder]);
-      targetFolderId = folder.id;
-    } else if (!targetFolderId && folders[0]) {
+    if (!targetFolderId && folders[0]) {
       targetFolderId = folders[0].id;
     }
 

@@ -17,7 +17,7 @@ const fromReview = (review: DueReviewItem): ReplayItem => ({
   detail: review.outcome === 'reussi' ? 'à entretenir' : 'à revoir',
 });
 
-export function agoLabel(iso: string, nowMs: number): string {
+function agoLabel(iso: string, nowMs: number): string {
   const days = Math.max(0, Math.round((nowMs - Date.parse(iso)) / DAY));
   if (days === 0) return 'aujourd’hui';
   if (days === 1) return 'hier';
@@ -71,7 +71,7 @@ const COMEBACK_KEY = 'basscours_reprise_v1';
 const ABSENCE_DAYS = 7;
 
 interface Saved { at: string; days: number; keys: string[]; closed?: boolean }
-export interface Comeback { days: number; items: (ReplayItem & { done: boolean })[] }
+interface Comeback { days: number; items: (ReplayItem & { done: boolean })[] }
 
 function readSaved(): Saved | null {
   try {

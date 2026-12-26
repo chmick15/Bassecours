@@ -19,7 +19,7 @@ export const ACCORDS: { nom: string; places: Record<Exclude<Choix, 'silence'>, [
   { nom: 'Do', places: { 1: [3, 3], 3: [2, 2], 5: [2, 5], 8: [1, 5], approche: [4, 2] } },
   { nom: 'Sol', places: { 1: [4, 3], 3: [3, 2], 5: [3, 5], 8: [2, 5], approche: [4, 4] } },
 ];
-export const DEPART: MaLigne = { rythme: 0, notes: ['1', '1', '1', '1'] };
+const DEPART: MaLigne = { rythme: 0, notes: ['1', '1', '1', '1'] };
 
 const CHOIX = ['1', '3', '5', '8', 'silence', 'approche'];
 export function lireMaLigne(): MaLigne {
