@@ -316,8 +316,8 @@ const FOCUS: Record<string, Focus> = {
     find: (w) => count(every(w, (b) => attacks(b).filter(isEighthOff).length >= 2 && attacks(b).filter(onBeat).length <= attacks(b).filter(isEighthOff).length), 'portées par les contretemps'),
   },
   doubles: {
-    look: 'des doubles croches ou des notes étouffées',
-    find: (w) => count(every(w, (b) => attacks(b).some(isSixteenthOff) || b.notes.some((n) => n.dead)), 'avec des doubles croches ou des notes étouffées'),
+    look: 'des doubles croches ou des notes fantômes',
+    find: (w) => count(every(w, (b) => attacks(b).some(isSixteenthOff) || b.notes.some((n) => n.dead)), 'avec des doubles croches ou des notes fantômes'),
   },
   galop: {
     look: 'un galop (croche + 2 doubles) ou son inverse',
@@ -524,7 +524,7 @@ export function buildVersions(p: SongPassage, week = 26): PassageVersion[] {
   return [
     { id: 'simple', title: 'Version simple', description: 'Une noire par temps, avec les notes qui sonnent au début et au milieu de la mesure. Tu accompagnes déjà la chanson.', alphaTex: write('version simple', data.tuning, simple), paliers: easy },
     { id: 'rythme', title: 'Le vrai rythme, sur une corde', description: 'Le rythme exact du passage, sur la corde la plus grave à vide. Compte à voix haute.', alphaTex: write('rythme seul', data.tuning, join('rhythmTex')), paliers },
-    { id: 'complet', title: 'Version complète, lentement', description: 'Les notes et le rythme du morceau. Après 3 passages sans erreur, choisis la vitesse suivante.', alphaTex: write('ligne complète', data.tuning, join('tex')), paliers },
+    { id: 'complet', title: 'Version complète, lentement', description: 'Les notes et le rythme de la chanson. Après 3 passages sans erreur, choisis la vitesse suivante.', alphaTex: write('ligne complète', data.tuning, join('tex')), paliers },
   ];
 }
 
@@ -533,6 +533,38 @@ export function wholeRhythmTex(song: LibrarySong): string | null {
   const data = getCoachSong(song);
   const passage = wholeSong(song, 26);
   return data && passage && data.bars.every((b) => b.valid) ? buildVersions(passage)[1].alphaTex : null;
+}
+
+/**
+ * Le riff : les 4 mesures qui reviennent le plus souvent, à leur première apparition.
+ * Deux passages se ressemblent si les trois quarts de leurs notes tombent au même endroit : une transcription note
+ * à note change toujours un détail (une note tenue, une note fantôme) d'une fois à l'autre.
+ */
+export function mainRiff(song: LibrarySong): { startBar: number; endBar: number; times: number } | null {
+  const data = getCoachSong(song);
+  if (!data || data.bars.length < 4) return null;
+  const bars = data.bars.map((b) => new Set(pitched(b).map((n) => `${Math.round(n.on * 4)}:${n.midi}`)));
+  const alike = (i: number, j: number) => {
+    let common = 0;
+    let all = 0;
+    for (let k = 0; k < 4; k++) {
+      const [a, b] = [bars[i + k], bars[j + k]];
+      const both = [...a].filter((x) => b.has(x)).length;
+      common += both;
+      all += a.size + b.size - both;
+    }
+    return all > 0 && common / all >= 0.75;
+  };
+  let best: { at: number; times: number; distinct: number } | null = null;
+  for (let i = 0; i + 4 <= bars.length; i++) {
+    const four = bars.slice(i, i + 4);
+    if (four[0].size === 0 || four.filter((b) => b.size > 0).length < 3) continue;
+    let times = 1;
+    for (let j = i + 4; j + 4 <= bars.length; j++) if (alike(i, j)) { times++; j += 3; }
+    const distinct = new Set(four.map((b) => [...b].join(' '))).size;
+    if (!best || times > best.times || (times === best.times && distinct > best.distinct)) best = { at: i, times, distinct };
+  }
+  return best ? { startBar: best.at + 1, endBar: best.at + 4, times: best.times } : null;
 }
 
 /** 0 facile, 1 moyen, 2 rapide ; null si la ligne de basse n'est pas lisible. D'après le débit habituel du morceau. */

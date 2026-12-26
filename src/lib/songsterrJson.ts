@@ -38,7 +38,11 @@ interface SongsterrMeasure {
   voices?: Array<{ beats?: SongsterrBeat[] }>;
   signature?: [number, number];
   marker?: { text?: string };
-  keySignature?: { accidentalCount?: number; mode?: string };
+  /** `transposeAs` dit si les altérations sont des dièses ou des bémols ; `null` remet l'armure à zéro. */
+  keySignature?: { accidentalCount?: number; mode?: string; transposeAs?: string } | null;
+  /** Reste valable jusqu'au prochain changement : off, 8th, 16th, dotted8th, dotted16th, scottish8th, scottish16th. */
+  tripletFeel?: string;
+  doubleBarline?: boolean;
   repeatStart?: boolean;
   repeat?: number;
   alternateEnding?: number[];
@@ -267,10 +271,15 @@ export function auditVideoSyncPoints(
   };
 
   const zonesCount = Object.values(coveredZones).filter(Boolean).length;
+  // Un repère par mesure : l'écart de tempo est rattrapé à chaque mesure, ce n'est plus une dérive.
+  const gaps = pts.slice(1).map((p, i) => p.tabSec - pts[i].tabSec);
+  const everyBar = pts.length >= 8 && Math.max(...gaps) <= 8;
   if (!coveredZones.end) {
-    warnings.push('Fin du morceau non couverte par les repères : risque de décalage progressif.');
+    warnings.push(everyBar
+      ? 'Les repères s’arrêtent avant la fin de la tablature : la suite se joue sans la vidéo.'
+      : 'Fin du morceau non couverte par les repères : risque de décalage progressif.');
   }
-  if (Math.abs(driftSec) > 3.5) {
+  if (!everyBar && Math.abs(driftSec) > 3.5) {
     warnings.push(`Dérive temporelle détectée (${driftSec > 0 ? '+' : ''}${driftSec.toFixed(1)} s entre début et fin).`);
   }
   if (pts.length === 1) {
@@ -280,7 +289,13 @@ export function auditVideoSyncPoints(
   let confidence: VideoSyncAudit['confidence'] = 'manual_required';
   let label = 'À vérifier manuellement';
 
-  if (pts.length >= 6 && zonesCount >= 4 && Math.abs(driftSec) <= 2.5 && videoFeature !== 'alternative') {
+  if (everyBar && videoFeature !== 'alternative') {
+    confidence = 'high';
+    label = coveredZones.end ? 'Exacte (un repère par mesure)' : 'Exacte sur la partie couverte (un repère par mesure)';
+  } else if (everyBar) {
+    confidence = 'medium';
+    label = 'Un repère par mesure, version alternative (à confirmer à l’écoute)';
+  } else if (pts.length >= 6 && zonesCount >= 4 && Math.abs(driftSec) <= 2.5 && videoFeature !== 'alternative') {
     confidence = 'high';
     label = 'Élevée (multi-points couverts)';
   } else if (pts.length >= 3 && zonesCount >= 3 && Math.abs(driftSec) <= 5) {
@@ -319,10 +334,15 @@ export interface SongsterrTrack {
   isVocalTrack?: boolean;
   newLyrics?: SongsterrLyricLine[] | string | null;
   automations?: {
-    tempo?: Array<{ measure?: number; position?: number; bpm?: number }>;
+    /** `type` : 2 blanche, 4 noire, 8 croche. `position` : en 960es de noire depuis le début de la mesure. */
+    tempo?: Array<{ measure?: number; position?: number; bpm?: number; type?: number; dotted?: boolean; linear?: boolean }>;
+    gradualTempo?: boolean;
   };
   measures?: SongsterrMeasure[];
 }
+
+/** Accord proposé par l'analyse automatique de Songsterr : une estimation, pas une donnée de la tablature. */
+interface SongAutoChord { chord: string; startTick: number; endTick: number; confidence?: number }
 
 export interface SongsterrExportFile {
   format: 'local-music-player.songsterr-import';
@@ -339,6 +359,9 @@ export interface SongsterrExportFile {
     tags?: string[];
     videos?: SongYoutubeVideo[];
     videoSyncPoints?: Record<string, SongVideoSyncPoint[]>;
+    autoChords?: SongAutoChord[];
+    /** Son que Songsterr associe à cette révision. Sert à identifier, Bass_Cours ne le joue pas. */
+    audio?: { hash?: string };
   };
   tracks: SongsterrTrack[];
 }
@@ -391,6 +414,67 @@ const esc = (v: unknown) =>
 
 function ticksOf(f?: Fraction): number {
   return Array.isArray(f) && f[1] ? Math.max(1, Math.round((f[0] / f[1]) * DIV * 4)) : DIV;
+}
+
+export interface SongTempo {
+  measure: number;
+  /** En 960es de noire depuis le début de la mesure. */
+  position: number;
+  /** Toujours à la noire. */
+  bpm: number;
+}
+
+/**
+ * Les tempos du morceau, tous ramenés à la noire, y compris en milieu de mesure.
+ * Une accélération ou un ralenti (`linear`) devient une marche par noire, comme dans le lecteur de Songsterr.
+ */
+export function readTempos(tracks: SongsterrTrack[], fallbackSig: [number, number] = [4, 4]): SongTempo[] {
+  const source = tracks.find((t) => t.automations?.tempo?.some((c) => Number(c.bpm) > 10));
+  if (!source) return [];
+  const count = source.measures?.length ?? 0;
+  const byPlace = new Map<string, SongTempo & { linear: boolean }>();
+  for (const c of source.automations!.tempo!) {
+    if (typeof c.measure !== 'number' || c.measure < 0 || typeof c.bpm !== 'number' || c.bpm <= 10) continue;
+    if (count > 0 && c.measure >= count) continue;
+    const unit = c.type === 8 ? 0.5 : c.type === 2 ? 2 : 1;
+    const position = Math.max(0, c.position ?? 0);
+    byPlace.set(`${c.measure}:${position}`, {
+      measure: c.measure, position, linear: c.linear === true,
+      bpm: Math.round(c.bpm * unit * (c.dotted ? 1.5 : 1) * 100) / 100,
+    });
+  }
+  const written = [...byPlace.values()].sort((a, b) => a.measure - b.measure || a.position - b.position);
+  const strip = ({ measure, position, bpm }: SongTempo): SongTempo => ({ measure, position, bpm });
+  if (!source.automations!.gradualTempo || !written.some((t) => t.linear)) return written.map(strip);
+
+  const starts: number[] = [];
+  let sig = fallbackSig;
+  let total = 0;
+  for (const m of source.measures ?? []) {
+    if (Array.isArray(m?.signature)) sig = m.signature;
+    starts.push(total);
+    total += Math.round((sig[0] / sig[1]) * 4 * DIV);
+  }
+  const place = (tick: number): [number, number] => {
+    let mi = starts.length - 1;
+    while (mi > 0 && starts[mi] > tick) mi--;
+    return [mi, Math.round(tick - starts[mi])];
+  };
+  const all: SongTempo[] = [];
+  written.forEach((to, i) => {
+    const from = written[i - 1];
+    if (from && to.linear && from.bpm !== to.bpm) {
+      const begin = starts[from.measure] + from.position;
+      const length = starts[to.measure] + to.position - begin;
+      const steps = Math.min(64, Math.max(1, Math.round(length / DIV)));
+      for (let s = 1; s < steps; s++) {
+        const [measure, position] = place(begin + (length * s) / steps);
+        all.push({ measure, position, bpm: Math.round(from.bpm + ((to.bpm - from.bpm) * s) / steps) });
+      }
+    }
+    all.push(strip(to));
+  });
+  return all;
 }
 
 interface MeasureEffectiveTiming {
@@ -505,34 +589,38 @@ export function computePlayedBarStartSeconds(
 ): {
   writtenBarStartSec: number[];
   unrolledBarStartSec: number[];
+  /** Fin de la dernière mesure jouée. */
+  endSec: number;
   hasRepeats: boolean;
 } {
   const measureTimings = computeMeasureEffectiveTicks(tracks, measureCount, fallbackSig);
-  const tempoMap = new Map<number, number>();
-  for (const t of tracks) {
-    for (const tc of t.automations?.tempo ?? []) {
-      if (
-        typeof tc.measure === 'number' &&
-        typeof tc.bpm === 'number' &&
-        tc.bpm > 10 &&
-        !tempoMap.has(tc.measure)
-      ) {
-        tempoMap.set(tc.measure, tc.bpm);
-      }
-    }
-  }
+  const tempos = readTempos(tracks, fallbackSig);
+  const temposByMeasure = new Map<number, SongTempo[]>();
+  for (const t of tempos) temposByMeasure.set(t.measure, [...(temposByMeasure.get(t.measure) ?? []), t]);
 
-  const measureDurSec: number[] = [];
+  // Le tempo court d'une mesure jouée à la suivante : on le garde en avançant, aussi dans les reprises.
+  const clock = () => {
+    let bpm = tempos[0]?.bpm ?? fallbackTempoBpm;
+    return (mi: number): number => {
+      const ticks = measureTimings[mi]?.effectiveTicks ?? DIV * 4;
+      let sec = 0;
+      let from = 0;
+      for (const change of temposByMeasure.get(mi) ?? []) {
+        const at = Math.min(ticks, change.position);
+        sec += ((at - from) / DIV) * (60 / Math.max(20, bpm));
+        from = at;
+        bpm = change.bpm;
+      }
+      return sec + ((ticks - from) / DIV) * (60 / Math.max(20, bpm));
+    };
+  };
+
   const writtenBarStartSec: number[] = [];
   let curSec = 0;
-  let curBpm = tempoMap.get(0) ?? fallbackTempoBpm;
+  const writtenClock = clock();
   for (let mi = 0; mi < measureCount; mi++) {
     writtenBarStartSec.push(curSec);
-    if (tempoMap.has(mi)) curBpm = tempoMap.get(mi)!;
-    const quarters = (measureTimings[mi]?.effectiveTicks ?? DIV * 4) / DIV;
-    const dur = (quarters * 60) / Math.max(20, curBpm);
-    measureDurSec.push(dur);
-    curSec += dur;
+    curSec += writtenClock(mi);
   }
 
   const specs = extractMeasureRepeatSpecs(tracks, measureCount);
@@ -543,6 +631,7 @@ export function computePlayedBarStartSeconds(
     return {
       writtenBarStartSec,
       unrolledBarStartSec: writtenBarStartSec,
+      endSec: curSec,
       hasRepeats: false,
     };
   }
@@ -551,6 +640,7 @@ export function computePlayedBarStartSeconds(
   const unrolledBarStartSec: number[] = [];
   const maxSteps = Math.max(measureCount * 6 + 64, 512);
   let unrolledTime = 0;
+  const playedClock = clock();
   let i = 0;
   let repeatStartIdx = 0;
   let activePass = 1;
@@ -580,7 +670,7 @@ export function computePlayedBarStartSeconds(
     }
 
     unrolledBarStartSec.push(unrolledTime);
-    unrolledTime += measureDurSec[i] ?? 0;
+    unrolledTime += playedClock(i);
 
     if (spec.repeatCount >= 2 && !repeatDoneSet.has(i)) {
       if (activeRepeatCount === 0) {
@@ -619,6 +709,7 @@ export function computePlayedBarStartSeconds(
   return {
     writtenBarStartSec,
     unrolledBarStartSec: unrolledBarStartSec.length > 0 ? unrolledBarStartSec : writtenBarStartSec,
+    endSec: unrolledBarStartSec.length > 0 ? unrolledTime : curSec,
     hasRepeats: true,
   };
 }
@@ -664,7 +755,7 @@ function resolveNoteTypeAndTuplet(ticks: number, dots = 0, explicitTuplet?: numb
   // Check tuplets (e.g. 3:2 triplets, 5:4 quintuplets, 6:4 sextuplets)
   const candidates = explicitTuplet && explicitTuplet > 1 ? [explicitTuplet] : [3, 5, 6, 7];
   for (const actual of candidates) {
-    const normal = actual === 3 ? 2 : actual === 5 || actual === 6 || actual === 7 ? 4 : actual - 1;
+    const normal = actual === 2 ? 3 : actual === 3 ? 2 : actual === 4 ? 3 : actual <= 7 ? 4 : actual === 8 ? 6 : 8;
     const expanded = (base * actual) / normal;
     for (const [val, label] of standardTypes) {
       if (Math.abs(expanded - val) <= 3) {
@@ -781,6 +872,21 @@ function trackIsPianoLh(t: SongsterrTrack): boolean {
   return /piano.*lh|left\s*hand|main\s*gauche/i.test(`${t.instrument ?? ''} ${t.name ?? ''}`);
 }
 
+/** Un clavier garde ses hauteurs sans cordes : ses « cases » n'ont pas de sens sur un manche. */
+function trackIsKeyboard(t: SongsterrTrack): boolean {
+  return (t.instrumentId !== undefined && t.instrumentId >= 0 && t.instrumentId <= 23)
+    || /piano|organ|clavi|keyboard|rhodes/i.test(`${t.instrument ?? ''} ${t.name ?? ''}`);
+}
+
+const VOICE_RE = /vocal|voice|chant|sing|telefunken/i;
+const trackIsVoice = (t: SongsterrTrack) => t.isVocalTrack === true || VOICE_RE.test(`${t.instrument ?? ''} ${t.name ?? ''}`);
+
+/** Les pistes dont la corde et la case sont gardées telles quelles. */
+export function trackKeepsStrings(t: SongsterrTrack): boolean {
+  if (trackIsDrums(t) || trackIsVoice(t) || !t.tuning?.length) return false;
+  return trackIsBass(t) || trackIsGuitar(t) || !trackIsKeyboard(t);
+}
+
 function velocityToDynamicsTag(velocity?: string): string {
   if (!velocity) return '';
   const clean = velocity.toLowerCase().trim();
@@ -795,7 +901,8 @@ function resolveSlideKind(slide?: string | boolean): 'shift' | 'legato' | null {
   if (typeof slide === 'string') {
     const s = slide.toLowerCase();
     if (s.includes('legato')) return 'legato';
-    return 'shift';
+    // « below », « above », « downwards », « upwards » ne mènent pas à la note suivante : voir songEffects.ts
+    return s.includes('shift') || s === 'true' ? 'shift' : null;
   }
   return 'shift';
 }
@@ -858,7 +965,7 @@ function renderNote(
     : n.dead
     ? '<notehead>x</notehead>'
     : n.ghost
-    ? '<notehead>parentheses</notehead>'
+    ? '<notehead parentheses="yes">normal</notehead>'
     : drumHead
     ? `<notehead>${drumHead}</notehead>`
     : '';
@@ -868,9 +975,10 @@ function renderNote(
 
   let technical = '';
   if (!isRest && !drum && isStringed) {
-    if (stringCount > 0 && Number.isFinite(n.string) && Number.isFinite(n.fret)) {
+    // Une note étouffée est souvent écrite sans case : sa corde compte quand même.
+    if (stringCount > 0 && Number.isFinite(n.string)) {
       const xmlString = Math.max(1, Math.min(stringCount, Math.round(n.string!) + 1));
-      const xmlFret = Math.max(0, Math.round(n.fret!));
+      const xmlFret = Math.max(0, Math.round(n.fret ?? 0));
       technical += `<string>${xmlString}</string><fret>${xmlFret}</fret>`;
     }
     if (n.hp) {
@@ -914,7 +1022,7 @@ function renderNote(
 
   const isGrace = Boolean(beat.graceNote || beat.grace);
   const durationTag = isGrace ? '' : `<duration>${ticks}</duration>`;
-  const graceTag = isGrace ? '<grace/>' : '';
+  const graceTag = !isGrace ? '' : beat.graceNote === 'onBeat' ? '<grace/>' : '<grace slash="yes"/>';
 
   return `<note>${graceTag}${chord ? '<chord/>' : ''}${content}${durationTag}${isGrace ? '' : tieElements.join('')}<voice>${voiceNumber}</voice><type>${type}</type>${'<dot/>'.repeat(
     dots
@@ -945,16 +1053,10 @@ export function songsterrJsonToMusicXml(raw: unknown): string {
   let parts = '';
 
   // Map tempo changes by measure index from tracks' automations
-  const tempoByMeasure = new Map<number, number>();
-  for (const t of data.tracks) {
-    for (const tc of t.automations?.tempo ?? []) {
-      if (typeof tc.measure === 'number' && typeof tc.bpm === 'number' && tc.bpm > 10) {
-        if (!tempoByMeasure.has(tc.measure)) {
-          tempoByMeasure.set(tc.measure, Math.round(tc.bpm * 100) / 100);
-        }
-      }
-    }
-  }
+  // (un changement en milieu de mesure est posé par songEffects.ts)
+  const tempoByMeasure = new Map(
+    readTempos(data.tracks, data.song?.timeSignature).filter((t) => t.position === 0).map((t) => [t.measure, t.bpm] as const)
+  );
   const initialTempo = tempoByMeasure.get(0) ?? data.song?.tempoBpm ?? 120;
 
   // Assign clean non-conflicting MIDI channels (skipping channel 10 / index 9 reserved for drums)
@@ -965,10 +1067,9 @@ export function songsterrJsonToMusicXml(raw: unknown): string {
     const id = `P${ti + 1}`;
     const drum = trackIsDrums(track);
     const bass = trackIsBass(track);
-    const guitar = trackIsGuitar(track);
     const pianoLh = trackIsPianoLh(track);
-    const isVocals = /vocal|voice|chant|sing|telefunken/i.test(`${track.instrument ?? ''} ${track.name ?? ''}`);
-    const isStringed = !drum && !isVocals && !pianoLh && (bass || guitar) && (track.tuning?.length ?? 0) > 0;
+    const isVocals = VOICE_RE.test(`${track.instrument ?? ''} ${track.name ?? ''}`);
+    const isStringed = !pianoLh && trackKeepsStrings(track);
     const midiProgram = isVocals ? 54 : Math.max(1, Math.min(128, (track.instrumentId ?? 0) + 1));
 
     const drumNotes = drum
@@ -1079,11 +1180,14 @@ export function songsterrJsonToMusicXml(raw: unknown): string {
     let measuresXml = '';
     let prevSig: [number, number] | null = null;
     let prevFifths = 0;
+    let prevMode = '';
 
     for (let mi = 0; mi < measureCount; mi++) {
       const m = track.measures?.[mi] ?? { voices: [{ beats: [] }] };
       const sig: [number, number] = m.signature ?? prevSig ?? data.song?.timeSignature ?? [4, 4];
-      const fifths = m.keySignature?.accidentalCount ?? prevFifths;
+      const key = m.keySignature;
+      const fifths = key === null ? 0 : key ? Math.abs(key.accidentalCount ?? 0) * (key.transposeAs === 'b' ? -1 : 1) || 0 : prevFifths;
+      const mode = key === null ? '' : key?.mode ?? prevMode;
       let content = '';
 
       if (m.marker?.text) {
@@ -1100,15 +1204,16 @@ export function songsterrJsonToMusicXml(raw: unknown): string {
         !prevSig ||
         sig[0] !== prevSig[0] ||
         sig[1] !== prevSig[1] ||
-        fifths !== prevFifths;
+        fifths !== prevFifths ||
+        mode !== prevMode;
 
       if (needAttrs) {
         content += '<attributes>';
         if (mi === 0) {
           content += `<divisions>${DIV}</divisions>`;
         }
-        if (mi === 0 || fifths !== prevFifths) {
-          content += `<key><fifths>${fifths}</fifths></key>`;
+        if (mi === 0 || fifths !== prevFifths || mode !== prevMode) {
+          content += `<key><fifths>${fifths}</fifths>${/^(major|minor)$/.test(mode) ? `<mode>${mode}</mode>` : ''}</key>`;
         }
         if (mi === 0 || !prevSig || sig[0] !== prevSig[0] || sig[1] !== prevSig[1]) {
           content += `<time><beats>${sig[0]}</beats><beat-type>${sig[1]}</beat-type></time>`;
@@ -1129,7 +1234,7 @@ export function songsterrJsonToMusicXml(raw: unknown): string {
                 }<tuning-octave>${oct}</tuning-octave></staff-tuning>`;
               })
               .join('');
-            content += `<staff-details><staff-lines>${track.tuning.length}</staff-lines>${tuningLines}</staff-details>`;
+            content += `<staff-details><staff-lines>${track.tuning.length}</staff-lines>${tuningLines}${track.capo ? `<capo>${Math.round(track.capo)}</capo>` : ''}</staff-details>`;
           }
         }
         content += '</attributes>';
@@ -1142,6 +1247,7 @@ export function songsterrJsonToMusicXml(raw: unknown): string {
 
       prevSig = sig;
       prevFifths = fifths;
+      prevMode = mode;
 
       const timing = measureTimings[mi];
       const measureTicks = timing?.effectiveTicks ?? Math.round((sig[0] / sig[1]) * 4 * DIV);

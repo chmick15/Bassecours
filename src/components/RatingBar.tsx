@@ -1,12 +1,16 @@
 import { Check } from 'lucide-react';
 import type { MouseEvent } from 'react';
+import { galluReact } from '../features/gallu/galluBus';
 import type { ExerciseOutcome } from '../features/pedagogy/courseProgressStore';
+import { clickCounts } from '../lib/clickGuard';
 
 /** « Comment c'était ? » : la même barre dans les séances, les révisions et l'entraînement libre. */
 export function RatingBar({ onRate }: { onRate: (outcome: ExerciseOutcome) => void }) {
   // Le bouton rend le focus : sinon la barre Espace noterait l'exercice suivant au lieu de le lancer.
   const rate = (outcome: ExerciseOutcome) => (e: MouseEvent<HTMLButtonElement>) => {
     e.currentTarget.blur();
+    if (!clickCounts()) return;
+    galluReact(outcome === 'reussi' ? 'bravo' : 'courage');
     onRate(outcome);
   };
   return (

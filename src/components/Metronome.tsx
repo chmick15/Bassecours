@@ -1,6 +1,7 @@
 import { Pause, Play } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { loadMetronomeConfig, playMetronomeClick, preloadMetronomeAudio } from '../lib/customMetronome';
+import { IconSwap } from './IconSwap';
 
 /** Métronome simple, à 4 temps, indépendant de la partition. */
 export function Metronome({ defaultBpm = 60 }: { defaultBpm?: number }) {
@@ -36,7 +37,7 @@ export function Metronome({ defaultBpm = 60 }: { defaultBpm?: number }) {
   return (
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Métronome">
       <button type="button" className="btn btn-secondary" aria-pressed={on} onClick={() => { preloadMetronomeAudio(); setOn((v) => !v); }}>
-        {on ? <Pause className="h-5 w-5 fill-current" /> : <Play className="h-5 w-5 fill-current" />}
+        <IconSwap show={on ? 'pause' : 'jouer'} icons={{ pause: <Pause className="h-5 w-5 fill-current" />, jouer: <Play className="h-5 w-5 fill-current" /> }} />
         {on ? 'Arrêter' : 'Métronome'}
       </button>
       <button type="button" className="btn btn-quiet px-3" onClick={() => change(bpm - 5)} aria-label="Ralentir de 5">−</button>

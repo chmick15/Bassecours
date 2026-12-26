@@ -354,8 +354,8 @@ export function ScoreLyricsOverlay({
                     : 'bg-emerald-600/15 font-semibold text-emerald-800 ring-1 ring-emerald-600/30'
                   : isPast
                   ? darkScore
-                    ? 'text-[#7c7c89] hover:text-[#e4e4ec]'
-                    : 'text-[#847e96] hover:text-[#1b1628]'
+                    ? 'text-[#9c9ca9] hover:text-[#e4e4ec]'
+                    : 'text-[#6c6482] hover:text-[#1b1628]'
                   : darkScore
                   ? 'text-[#d0d0dc] hover:text-white'
                   : 'text-[#2b243c] hover:text-[#532980]'

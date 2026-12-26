@@ -5,20 +5,34 @@ import { getSessionProgress, type CourseProgressState } from './courseProgressSt
 export const FREE_SESSION = 'LIBRE';
 const LAST_KEY = 'basscours_entrainement_v1';
 
+/** Ce qu'on trouve dans chaque mois de morceaux. */
+const MONTH_TEXTS = [
+  'Des notes longues, puis les premières notes rapides',
+  'Un riff, deux pops, un blues et une ballade',
+  'Une valse, du folk, du country et un blues qui balance',
+  'Funk, soul, rock au galop, reggae et disco',
+  'Un R&B, une berceuse, un morceau qui monte et une soul',
+  'Les morceaux de ton concert',
+];
+
 /** Les 26 morceaux fournis, à jouer quand on veut. */
 function songsPath(dataset: CourseDataset): PracticePath {
   const months = [...new Set(dataset.weeks.map((w) => w.mois))];
   return {
-    id: 'morceaux', nom: 'Morceaux', texte: '26 morceaux entiers, avec batterie et accords. Chacun a une version simple.',
+    id: 'morceaux', nom: 'Morceaux', texte: 'Avec batterie et accords, du plus simple au plus difficile. Chacun a une version simple : tu peux ouvrir celui que tu veux.',
     niveaux: months.map((m) => ({
-      nom: `Mois ${m}`,
+      nom: `Mois ${m}`, texte: MONTH_TEXTS[m - 1],
       etapes: dataset.weeks.filter((w) => w.mois === m && w.morceauIntegre).map((w): PathStep => {
         const song = w.morceauIntegre!;
+        const page = song.page!;
         const id = `m${String(w.semaine).padStart(2, '0')}`;
         return {
-          id, nom: song.titre, critere: 'tu vas jusqu’au bout sans t’arrêter.', erreur: 'S’arrêter à la première faute : attends plutôt le prochain temps 1 et repars.',
-          infos: [{ label: 'Style', texte: song.style }, { label: 'Conseil', texte: song.consigne }],
-          exercices: song.versions.map((v) => ({ id: `${id}-${v.id}`, nom: v.title, description: v.description, alphaTex: v.alphaTex, paliers: v.paliers })),
+          id, nom: song.titre, bref: page.bref, critere: 'Tu vas jusqu’au bout sans t’arrêter.', erreur: page.erreur, remede: page.remede, plan: page,
+          infos: [{ label: 'Style', texte: song.style }],
+          exercices: song.versions.map((v) => {
+            const { nom, texte, critere } = page.versions[v.id];
+            return { id: `${id}-${v.id}`, nom, description: texte, alphaTex: v.alphaTex, paliers: v.paliers, ...(critere ? { critere } : {}) };
+          }),
           valide: [`${id}-simple`],
         };
       }),

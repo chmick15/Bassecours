@@ -5,7 +5,7 @@ import {
   BASS_TUNING_PRESETS,
   BassTuningPresetId,
   detectBassPitchYin,
-  findNearestStringTarget,
+  judgeString,
   PitchDetectionResult,
 } from '../lib/bassPitchDetector';
 import { midiToNoteInfo } from '../lib/noteHelpers';
@@ -38,6 +38,8 @@ export function BassTunerStrip({
   const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
   const [pitch, setPitch] = useState<PitchDetectionResult | null>(null);
+  /** Corde que l'élève dit accorder ; null : la plus proche du son entendu. */
+  const [picked, setPicked] = useState<number | null>(null);
 
   const streamRef = useRef<MediaStream | null>(null);
   const ctxRef = useRef<AudioContext | null>(null);
@@ -74,7 +76,7 @@ export function BassTunerStrip({
       setPermissionError('');
 
       if (!navigator.mediaDevices?.getUserMedia) {
-        setPermissionError("L'entrée micro/audio n'est pas disponible dans ce navigateur.");
+        setPermissionError("L’entrée micro n’est pas disponible dans ce navigateur.");
         return;
       }
 
@@ -164,10 +166,10 @@ export function BassTunerStrip({
         const msg = err instanceof Error ? err.message : String(err);
         if (/denied|notallowed|permission/i.test(msg)) {
           setPermissionError(
-            "Accès au microphone refusé. Autorise l'entrée audio dans ton navigateur pour accorder ta basse."
+            "Accès au microphone refusé. Autorise le micro dans ton navigateur pour accorder ta basse."
           );
         } else {
-          setPermissionError(`Impossible d'ouvrir l'entrée audio : ${msg}`);
+          setPermissionError(`Impossible d’ouvrir le micro : ${msg}`);
         }
         stopListening();
       }
@@ -252,28 +254,39 @@ export function BassTunerStrip({
 
   if (!open) return null;
 
-  const nearestString = pitch ? findNearestStringTarget(pitch.frequencyHz, tuningPreset) : null;
   const strings = [...BASS_TUNING_PRESETS[tuningPreset].strings].sort((a, b) => a.midi - b.midi);
-  const cents = pitch ? Math.max(-50, Math.min(50, pitch.cents)) : 0;
-  const isInTune = Boolean(pitch && Math.abs(pitch.cents) <= 6);
+  // Pendant un morceau, on vérifie la note écrite. Toucher une corde repasse à l'accordage.
+  const checking = Boolean(expectedInfo) && picked === null;
+  const heard = pitch && !checking ? judgeString(pitch.frequencyHz, tuningPreset, picked) : null;
+  const cents = Math.max(-50, Math.min(50, heard ? heard.cents : pitch?.cents ?? 0));
+  const isInTune = checking ? liveMatch.status === 'match' : heard?.verdict === 'juste';
+  const name = (latin: string) => latin.replace(/\d/, '');
+  const pickedName = name(strings.find((s) => s.midi === picked)?.latin ?? '');
+  const far = heard && Math.abs(heard.cents) >= 80 ? 'Beaucoup trop' : 'Trop';
   const advice = !isListening
     ? 'Active le micro, puis joue une corde à la fois.'
-    : !pitch
-    ? 'Joue une corde…'
-    : isInTune
-    ? 'C’est juste.'
-    : pitch.cents < 0
-    ? 'Trop bas : tends un peu la corde.'
-    : 'Trop haut : détends un peu la corde.';
+    : checking
+    ? liveMatch.headline
+    : !heard
+    ? picked === null ? 'Joue une corde…' : `Joue la corde de ${pickedName}…`
+    : heard.verdict === 'incertain'
+    ? picked === null
+      ? 'Quelle corde joues-tu ? Touche son nom ci-dessous.'
+      : `Ce son est trop loin de ${pickedName}. Vérifie la corde, joue-la à vide, et ne force pas.`
+    : heard.verdict === 'juste'
+    ? `${name(heard.target.latin)} : c’est juste.`
+    : heard.verdict === 'bas'
+    ? `${far} bas pour ${name(heard.target.latin)} : tends un peu la corde.`
+    : `${far} haut pour ${name(heard.target.latin)} : détends un peu la corde.`;
 
   return (
     <section aria-label="Accordeur" className="card">
       <div className="flex flex-wrap items-center gap-5">
-        <div className="flex h-20 w-24 shrink-0 items-center justify-center rounded-xl bg-bg text-[30px] font-bold text-white">
+        <div className="flex h-20 w-24 shrink-0 items-center justify-center rounded-xl bg-bg text-page font-bold text-white">
           {pitch ? pitch.note.fullLatin : '—'}
         </div>
         <div className="min-w-56 flex-1">
-          <p role="status" className={`text-[18px] font-semibold ${isInTune ? 'text-success' : 'text-white'}`}>{advice}</p>
+          <p role="status" className={`text-lead font-semibold ${isInTune ? 'text-success' : 'text-white'}`}>{advice}</p>
           <div className="relative mt-3 h-3 rounded-full bg-bg" aria-hidden="true">
             <span className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-control" />
             {pitch && (
@@ -283,13 +296,21 @@ export function BassTunerStrip({
               />
             )}
           </div>
-          <p className="mt-3 flex flex-wrap gap-x-5 text-base text-muted">
-            {strings.map((str) => (
-              <span key={str.label} className={nearestString?.midi === str.midi ? 'font-semibold text-white underline underline-offset-4' : ''}>
-                {str.latin.replace(/\d/, '')}
-              </span>
-            ))}
-          </p>
+          <div className="mt-2 flex flex-wrap gap-1" role="group" aria-label="Corde à accorder">
+            {strings.map((str) => {
+              const active = picked === str.midi || (picked === null && heard?.target.midi === str.midi && heard.verdict !== 'incertain');
+              return (
+                <button
+                  key={str.label} type="button" aria-pressed={picked === str.midi}
+                  onClick={() => setPicked((p) => (p === str.midi ? null : str.midi))}
+                  className={`min-h-11 min-w-11 rounded-lg px-3 text-base ${picked === str.midi ? 'bg-accent font-semibold text-white' : active ? 'font-semibold text-white underline underline-offset-4' : 'text-muted hover:text-white'}`}
+                >
+                  {name(str.latin)}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-sm text-muted">{picked === null ? 'Touche une corde pour n’accorder qu’elle.' : `Tu accordes ${pickedName}. Retouche-la pour revenir au mode automatique.`}</p>
         </div>
       </div>
 
@@ -303,9 +324,9 @@ export function BassTunerStrip({
         )}
       </div>
 
-      {expectedInfo && isListening && (
+      {checking && isListening && (
         <p className={`mt-4 text-base ${liveMatch.status === 'match' ? 'text-success' : liveMatch.status === 'mismatch' ? 'text-warning' : 'text-muted'}`}>
-          {liveMatch.headline}. {liveMatch.detail}
+          {liveMatch.detail}
         </p>
       )}
       {permissionError && <p className="mt-4 text-base text-warning">{permissionError}</p>}
@@ -313,7 +334,7 @@ export function BassTunerStrip({
       <details className="mt-3 text-base text-muted">
         <summary className="inline-flex min-h-11 cursor-pointer items-center text-accent-ink">Autre accordage ou autre micro</summary>
         <div className="flex flex-wrap gap-3">
-          <select aria-label="Accordage" value={tuningPreset} onChange={(e) => setTuningPreset(e.target.value as BassTuningPresetId)} className="min-h-11 rounded-lg border border-control bg-bg px-3 text-base text-white">
+          <select aria-label="Accordage" value={tuningPreset} onChange={(e) => { setTuningPreset(e.target.value as BassTuningPresetId); setPicked(null); }} className="min-h-11 rounded-lg border border-control bg-bg px-3 text-base text-white">
             <option value="4-standard">4 cordes : Mi La Ré Sol</option>
             <option value="4-drop-d">4 cordes : Ré La Ré Sol</option>
             <option value="5-standard">5 cordes</option>

@@ -326,7 +326,7 @@ export function analyzeAlphaTexForPedagogy(
       const pos = formatBeatPosition(ev.positionInBarQuarter, barUsesSixteenths);
       const dur = durationLabel(ev.durationDenom, ev.isDotted);
       if (ev.isRest) return `[silence ${pos} · ${dur}]`;
-      if (ev.isGhost) return `${pos} (note morte X)`;
+      if (ev.isGhost) return `${pos} (note fantôme)`;
       return `${pos} (${dur})`;
     });
 
@@ -385,7 +385,7 @@ export function analyzeAlphaTexForPedagogy(
     .map((s) => STRING_NAME_BY_AT[s] ?? `Corde ${s}`);
 
   const rhythmTags: string[] = [];
-  if (hasTwoSixteenthsEighth) rhythmTags.push('deux doubles-croches + croche / galop');
+  if (hasTwoSixteenthsEighth) rhythmTags.push('doubles croches et croches');
   else if (hasSixteenths) rhythmTags.push('doubles croches');
   else if (hasTriplets) rhythmTags.push('triolets');
   else if (hasDotted) rhythmTags.push('notes pointées');
@@ -401,62 +401,58 @@ export function analyzeAlphaTexForPedagogy(
   const firstBar = analyzedBars[0];
   const countingGuide = firstBar
     ? hasSixteenths
-      ? `Compte à voix haute « 1 · e · & · a · 2 · e · & · a · 3 · e · & · a · 4 · e · & · a » au métronome sur 1-2-3-4. Mesure 1 : ${firstBar.countingPhrase}.`
-      : `Compte régulièrement les 8 croches à voix haute : « 1 · & · 2 · & · 3 · & · 4 · & ». Mesure 1 : ${firstBar.countingPhrase}.`
+      ? `Compte à voix haute « 1 e et a 2 e et a 3 e et a 4 e et a ». Le clic tombe sur les chiffres. Mesure 1 : ${firstBar.countingPhrase}.`
+      : `Compte à voix haute : « 1 et 2 et 3 et 4 et ». Mesure 1 : ${firstBar.countingPhrase}.`
     : 'Compte « 1 · 2 · 3 · 4 » au métronome avant de jouer la première note.';
 
   const metronomeSteps = [
     `1. Voix & pied (${slowBpm} BPM) : active le métronome sur 1-2-3-4. Tape du pied sur les temps et dis « ${
       firstBar?.gridResolution === 16 ? '1 e et a 2 e et a' : '1 et 2 et 3 et 4 et'
-    } » en frappant dans tes mains uniquement sur les cases pleines.`,
-    `2. Corde à vide (${slowBpm} BPM) : choisis ta corde à vide (Mi, La, Ré ou Sol). Main droite en alternance index–majeur stricte, sans toucher le manche.${
-      hasRests ? ' Pose un doigt (ou la paume) pour couper net chaque case « stop ».' : ''
+    } » en frappant dans tes mains sur chaque note.`,
+    `2. Corde à vide (${slowBpm} BPM) : joue le rythme sur une seule corde à vide, en alternant index et majeur.${
+      hasRests ? ' Pose un doigt (ou la paume) pour couper net chaque silence.' : ''
     }`,
-    `3. Vraies notes (${midBpm} BPM) : ajoute la main gauche (${
-      minFret !== null && maxFret !== null
-        ? maxFret === 0
-          ? 'cordes à vide uniquement'
-          : `cases ${minFret} à ${maxFret}`
-        : 'selon la tablature'
-    }) en gardant exactement le même placement rythmique.`,
+    maxFret === 0
+      ? `3. Bonnes cordes (${midBpm} BPM) : joue la ligne sur les cordes écrites, au même rythme.`
+      : `3. Vraies notes (${midBpm} BPM) : ajoute la main gauche${minFret !== null && maxFret !== null ? `, cases ${minFret} à ${maxFret}` : ''}, au même rythme.`,
     `4. Montée progressive (vers ${targetBpm} BPM) : après 3 passages sans erreur, choisis la vitesse suivante. Si tu te crispes, reviens en arrière.`,
   ];
 
   const techniquePoints: string[] = [];
   if (stringsUsed.length > 0) {
-    techniquePoints.push(`Cordes sollicitées : ${stringsUsed.join(', ')}.`);
+    techniquePoints.push(`Cordes à jouer : ${stringsUsed.join(', ')}.`);
   }
   if (minFret !== null && maxFret !== null) {
     if (maxFret === 0) {
-      techniquePoints.push('Toutes les notes sont à vide : concentre-toi à 100 % sur la régularité main droite et le son rond.');
+      techniquePoints.push('Toutes les notes sont à vide : écoute seulement la régularité de la main droite.');
     } else if (minFret === maxFret) {
-      techniquePoints.push(`Main gauche fixe en case ${minFret} : privilégie la détente du pouce derrière le manche.`);
+      techniquePoints.push(`Main gauche toujours case ${minFret} : garde le pouce détendu derrière le manche.`);
     } else {
       const span = maxFret - minFret;
       techniquePoints.push(
         span <= 3
-          ? `Amplitude main gauche : cases ${minFret} à ${maxFret} (position compacte, 1 doigt par case possible).`
-          : `Amplitude main gauche : cases ${minFret} à ${maxFret} (déplace le poignet entier plutôt que d’écarter excessivement les doigts).`
+          ? `Main gauche : cases ${minFret} à ${maxFret}, un doigt par case.`
+          : `Main gauche : cases ${minFret} à ${maxFret}. Déplace toute la main au lieu d’écarter les doigts.`
       );
     }
   }
   if (hasOpenStrings && maxFret && maxFret > 0) {
-    techniquePoints.push('Ce passage mélange cordes à vide et notes frettées : étouffe la corde à vide juste avant de changer de corde.');
+    techniquePoints.push('Certaines notes sont à vide : arrête-les juste avant de changer de corde.');
   }
   if (hasTwoSixteenthsEighth) {
-    techniquePoints.push('Deux doubles-croches + croche : 2 attaques rapides serrées (« 1-é ») puis une tenue plus longue sur le contretemps (« ET »), ou en galop « 1 · et-a ».');
+    techniquePoints.push('Deux notes courtes et une longue, ou une longue et deux courtes : dis « 1 e et » ou « 1 · et a ».');
   }
   if (hasRests) {
     techniquePoints.push('Coupe chaque silence : relâche la main gauche ou pose un doigt de la main droite sur la corde.');
   }
   if (hasDotted) {
-    techniquePoints.push('Note pointée : le point ajoute 50 % de durée (noire pointée = 3 croches complètes). Ne coupe pas la note trop tôt.');
+    techniquePoints.push('Note pointée : le point ajoute la moitié de la durée. Ne coupe pas la note trop tôt.');
   }
   if (hasGhosts) {
-    techniquePoints.push('Notes mortes (X) : effleure la corde main gauche sans la plaquer sur la frette pour obtenir un « clac » percussif sec.');
+    techniquePoints.push('Notes fantômes (x) : pose la main gauche sur la corde sans appuyer. Tu dois entendre un « toc ».');
   }
   if (hasTriplets) {
-    techniquePoints.push('Triolets : divise chaque temps en 3 frappes égales (« tri-o-let ») plutôt qu’en 2 ou 4.');
+    techniquePoints.push('Triolets : trois notes égales dans chaque temps : dis « tri-o-let ».');
   }
 
   return {

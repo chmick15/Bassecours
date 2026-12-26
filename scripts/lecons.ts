@@ -7,6 +7,8 @@ interface LeconSource {
   etapes: string[];
   exemple: string;
   chanson: string;
+  /** Dessin sur le manche : une fondamentale et des degrés, écrits comme dans bassNotation. */
+  formes?: { titre: string; racine: string; degres: string }[];
   quiz: [question: string, bonne: string, fausse1: string, fausse2: string, pourquoi: string][];
 }
 
@@ -32,7 +34,7 @@ export const LECONS: LeconSource[] = [
     ],
   },
   { // 3
-    etapes: ['Tape du pied sur les temps.', 'Dis « 1 et 2 et 3 et 4 et » : le « et » tombe quand le pied est en haut.', 'Joue seulement les « et » sur une corde à vide.', 'Joue maintenant toutes les croches, à volume égal.'],
+    etapes: ['Tape du pied sur les temps.', 'Dis « 1 et 2 et 3 et 4 et » : le « et » tombe quand le pied est en haut.', 'Joue toutes les croches sur une corde à vide, à volume égal.', 'Si c’est facile, joue seulement les « et ».'],
     exemple: 'À 60 BPM, tu joues 2 croches par seconde. À 90 BPM, 3 croches par seconde.',
     chanson: 'Cherche un couplet où la basse répète la même note en croches. Joue-le d’abord en noires, puis en croches.',
     quiz: [
@@ -43,16 +45,18 @@ export const LECONS: LeconSource[] = [
   },
   { // 4
     etapes: ['Choisis une fondamentale sur la corde de Mi ou de La.', 'Monte d’une corde et de deux cases : c’est la quinte.', 'Depuis la fondamentale, monte de deux cordes et de deux cases : c’est l’octave.', 'Déplace toute la forme sur une autre fondamentale.'],
+    formes: [{ titre: 'La forme, à partir de Do', racine: 'C', degres: '1 5 8' }],
     exemple: 'Do est à la case 3 de la corde de La. Sa quinte, Sol, est à la case 5 de la corde de Ré. Son octave, Do, à la case 5 de la corde de Sol.',
     chanson: 'La première note de chaque mesure est souvent la fondamentale de l’accord. Joue-la, puis essaie d’ajouter sa quinte.',
     quiz: [
-      ['Où se trouve la quinte ?', '+1 corde, +2 cases', '+2 cordes, +2 cases', '+1 corde, même case', 'Une corde vaut 5 demi-tons, plus 2 cases : 7 demi-tons.'],
+      ['Où se trouve la quinte ?', '+1 corde, +2 cases', '+2 cordes, +2 cases', '+1 corde, même case', 'Une corde vaut 5 demi-tons, plus 2 cases : 7 demi-tons. Même case, corde suivante, c’est la quarte ; +2 cordes et +2 cases, c’est l’octave.'],
       ['L’octave de Sol (corde de Mi, case 3) est…', 'corde de Ré, case 5', 'corde de La, case 5', 'corde de Sol, case 3', 'Deux cordes plus haut et deux cases plus loin.'],
       ['Quelle est la quinte de La ?', 'Mi', 'Ré', 'Do', 'La (1), Si (2), Do# (3), Ré (4), Mi (5).'],
     ],
   },
   { // 5
     etapes: ['Joue seulement les deux notes de la corde de Mi : 1 et ♭3.', 'Ajoute la corde de La : 4 et 5.', 'Ajoute la corde de Ré : ♭7 et l’octave.', 'Improvise avec 3 notes, en finissant toujours sur la fondamentale.'],
+    formes: [{ titre: 'La mineur pentatonique', racine: 'A5', degres: '1 b3 4 5 b7 8' }],
     exemple: 'En La : La (case 5), Do (case 8) sur la corde de Mi ; Ré (5), Mi (7) sur la corde de La ; Sol (5), La (7) sur la corde de Ré.',
     chanson: 'Joue la gamme indiquée sous le passage, puis retrouve chaque note de la ligne dans cette gamme.',
     quiz: [
@@ -62,7 +66,8 @@ export const LECONS: LeconSource[] = [
     ],
   },
   { // 6
-    etapes: ['Joue une seule corde : en Sol, corde de Mi, cases 3, 5, 7, 8. Tu entends ton, ton, demi-ton.', 'Rejoue ces notes dans la forme, sur deux cordes.', 'Complète jusqu’à l’octave en chantant.', 'Pars d’une autre case sans changer les doigts.'],
+    etapes: ['Joue une seule corde : en Sol, corde de Mi, cases 3, 5, 7, 8. Tu entends ton, ton, demi-ton.', 'Rejoue-les dans la forme : majeur case 3 sur la corde de Mi, puis case 5 ; index case 2 sur la corde de La, puis case 3.', 'Termine : corde de La case 5, puis corde de Ré cases 2, 4 et 5. Tu es à l’octave.', 'Descends par le même chemin, en chantant.'],
+    formes: [{ titre: 'Sol majeur', racine: 'G', degres: '1 2 3 4 5 6 7 8' }],
     exemple: 'Sol majeur : Sol La Si Do Ré Mi Fa# Sol. Les demi-tons sont entre Si et Do, et entre Fa# et Sol.',
     chanson: 'Joue la gamme indiquée, puis écoute le passage : quelle note te donne l’impression d’arriver à la maison ?',
     quiz: [
@@ -88,11 +93,12 @@ export const LECONS: LeconSource[] = [
     quiz: [
       ['En Mi, quels sont les accords I, IV et V ?', 'Mi, La, Si', 'Mi, Sol, La', 'Mi, La, Ré', 'Le 4e degré est La, le 5e est Si.'],
       ['Dans la grille du cours, à quelle mesure arrive le IV pour la première fois ?', 'La 5e', 'La 4e', 'La 9e', 'I I I I, puis IV IV.'],
-      ['Une note d’approche chromatique est à quelle distance de sa cible ?', 'Un demi-ton', 'Un ton', 'Une quinte', 'Une case au-dessus ou au-dessous.'],
+      ['Dans ce cours, une note d’approche est à quelle distance de sa cible ?', 'Un demi-ton', 'Un ton', 'Une quinte', 'Une case au-dessus ou au-dessous.'],
     ],
   },
   { // 9
     etapes: ['Joue la pentatonique mineure en La : tu la connais déjà.', 'Ajoute le 2e degré, Si, entre La et Do.', 'Ajoute le ♭6, Fa, entre Mi et Sol.', 'Joue les 8 notes en montant, puis en descendant, en les nommant.'],
+    formes: [{ titre: 'La mineur naturel', racine: 'A5', degres: '1 2 b3 4 5 b6 b7 8' }],
     exemple: 'La majeur : La Si Do# Ré Mi Fa# Sol# La. La mineur naturel : La Si Do Ré Mi Fa Sol La. Trois notes ont baissé d’un demi-ton.',
     chanson: 'Trouve la note de repos du passage. Si la tierce au-dessus est à 3 demi-tons, le passage est en mineur.',
     quiz: [
@@ -106,13 +112,14 @@ export const LECONS: LeconSource[] = [
     exemple: 'Sur la portée : p (doux), mp, mf, f (fort). mp veut dire « assez doux », mf « assez fort ».',
     chanson: 'Travaille le passage qui mène à une nouvelle section : la basse joue-t-elle plus fort, sur un autre rythme, plus grave ou plus aigu ?',
     quiz: [
-      ['Que veut dire « p » sous la portée ?', 'Doux', 'Fort', 'Pop', '« Piano » veut dire doux en italien.'],
+      ['Que veut dire « p » sous la portée ?', 'Doux', 'Fort', 'Assez doux', '« Piano » veut dire doux en italien.'],
       ['Près du chevalet, le son est…', 'plus clair et plus sec', 'plus rond', 'plus grave', 'Attaquer près du chevalet fait ressortir davantage d’harmoniques aiguës.'],
       ['Un crescendo, c’est…', 'de plus en plus fort', 'de plus en plus vite', 'de plus en plus aigu', 'Il concerne le volume, pas le tempo.'],
     ],
   },
   { // 11
     etapes: ['Joue la fondamentale et la quinte : l’accord n’est ni majeur ni mineur.', 'Ajoute la tierce majeure : 4 cases plus haut sur la même corde, ou corde suivante, une case en arrière.', 'Baisse-la d’un demi-ton : l’accord devient mineur.', 'Chante la tierce avant de la jouer.'],
+    formes: [{ titre: 'Do majeur', racine: 'C', degres: '1 3 5 8' }, { titre: 'Do mineur', racine: 'C', degres: '1 b3 5 8' }],
     exemple: 'Do majeur : Do Mi Sol. Do mineur : Do Mib Sol. Seul le Mi a bougé, d’un demi-ton.',
     chanson: 'Prends la première note de la mesure comme fondamentale. Trouves-tu sa tierce et sa quinte dans la même mesure ?',
     quiz: [
@@ -144,7 +151,7 @@ export const LECONS: LeconSource[] = [
   { // 14
     etapes: ['Dis « 1 e et a » sur chaque clic.', 'Joue les quatre notes sur un temps, puis repose-toi un temps.', 'Remplace la dernière des quatre par une note étouffée : c’est une note fantôme.', 'Replace le motif dans une mesure entière.'],
     exemple: 'À 60 BPM, tu joues 4 doubles croches par seconde : autant que des croches à 120 BPM.',
-    chanson: 'Cherche les croix dans la tablature : ce sont les notes étouffées. Joue d’abord sans elles.',
+    chanson: 'Cherche les croix dans la tablature : ce sont les notes fantômes. Joue d’abord sans elles.',
     quiz: [
       ['Combien de doubles croches dans un temps ?', '4', '2', '3', 'Une double croche dure un quart de temps.'],
       ['Une note fantôme se joue…', 'étouffée, sans hauteur précise', 'très fort', 'une octave plus haut', 'La main gauche touche la corde sans l’appuyer.'],
@@ -168,7 +175,7 @@ export const LECONS: LeconSource[] = [
     quiz: [
       ['Le galop, c’est…', 'une croche puis deux doubles', 'deux doubles puis une croche', 'trois croches égales', 'Long, court, court.'],
       ['Combien de temps dure un galop complet ?', '1 temps', '1½ temps', '2 temps', '½ + ¼ + ¼.'],
-      ['Si l’avant-bras se crispe, il faut…', 's’arrêter puis ralentir', 'serrer davantage', 'continuer jusqu’au bout', 'La tension s’installe si on insiste.'],
+      ['Si l’avant-bras se crispe, il faut…', 's’arrêter, puis ralentir', 'changer de doigt', 'jouer plus près du manche', 'La tension vient du geste trop fort ou trop rapide : changer de doigt ou de place ne la relâche pas.'],
     ],
   },
   { // 17
@@ -182,7 +189,7 @@ export const LECONS: LeconSource[] = [
     ],
   },
   { // 18
-    etapes: ['Écoute le morceau et écris A, B, C à chaque changement.', 'Apprends A en 4 mesures, de mémoire.', 'Apprends B de la même façon.', 'Travaille seulement les 2 mesures autour du passage de A à B.'],
+    etapes: ['Voici le couplet de la semaine : Mim – Mim – Do – Ré. Quatre mesures, trois accords, un seul rythme.', 'Dis les accords à voix haute, puis joue-les en rondes.', 'Dis le rythme sans jouer : « 1 (et 2) ET 3 4 ET ».', 'Joue la première mesure sans regarder. C’est ton point de départ de la semaine.'],
     exemple: 'Un plan possible : Intro – A – B – A – B – C – B. Si l’intro reprend A, il n’y a que trois motifs à apprendre pour sept sections.',
     chanson: 'Les noms de sections affichés viennent de la tablature importée. Fais le plan du morceau avec eux.',
     quiz: [
@@ -198,16 +205,16 @@ export const LECONS: LeconSource[] = [
     quiz: [
       ['Combien dure une croche pointée ?', '¾ de temps', '½ temps', '1¼ temps', '½ + ¼.'],
       ['« a » correspond à…', 'la 4e double croche', 'la 2e double croche', 'la 3e double croche', 'C’est la dernière avant le temps suivant.'],
-      ['Avant d’accélérer, il faut…', '3 boucles propres de suite', 'une boucle réussie', 'jouer plus fort', 'C’est la règle de ce parcours.'],
+      ['Avant d’accélérer, il faut…', '3 boucles propres de suite', 'une boucle réussie', '3 boucles, même avec une erreur', 'Une seule réussite peut être un hasard, et une erreur répétée s’apprend aussi.'],
     ],
   },
   { // 20
-    etapes: ['Écoute 3 fois sans toucher la basse.', 'Tape le rythme, puis chante les notes.', 'Trouve la première note, et demande-toi si la suite monte ou descend.', 'Vérifie seulement à la fin.'],
+    etapes: ['Joue La, case 5 de la corde de Mi, et chante-le.', 'Ferme les yeux, joue une autre note au hasard : plus haute ou plus basse ?', 'Reviens à La, puis cherche l’écart exact en avançant case par case.', 'Garde cet ordre toute la semaine : écouter, chanter, chercher, vérifier.'],
     exemple: 'Tu entends deux notes qui se ressemblent mais l’une est plus aiguë : c’est une octave. Essaie +2 cordes, +2 cases.',
     chanson: 'Cache la tablature et retrouve à l’oreille le motif qui revient le plus. Compare ensuite avec la ligne complète.',
     quiz: [
       ['Que faut-il trouver en premier ?', 'Le rythme et la première note', 'La dernière note', 'Le nom de l’accord', 'Le rythme donne le cadre, la première note le point de départ.'],
-      ['Pourquoi chanter avant de jouer ?', 'Pour savoir quelle note chercher', 'Pour jouer plus fort', 'Pour gagner du temps d’échauffement', 'Sinon on cherche au hasard.'],
+      ['Pourquoi chanter avant de jouer ?', 'Pour savoir quelle note chercher', 'Pour retenir le nom des notes', 'Pour garder le tempo', 'Sinon on cherche au hasard.'],
       ['Une tablature trouvée en ligne…', 'peut contenir des erreurs', 'est toujours exacte', 'n’a jamais le bon rythme', 'D’où l’intérêt de vérifier à l’oreille.'],
     ],
   },
@@ -218,7 +225,7 @@ export const LECONS: LeconSource[] = [
     quiz: [
       ['Monter d’un ton, c’est avancer de…', '2 cases', '1 case', '5 cases', 'Une case vaut un demi-ton.'],
       ['1 – ♭3 – 4 en Mi, cela donne…', 'Mi Sol La', 'Mi Sol# La', 'Mi Fa# La', 'La tierce mineure de Mi est Sol.'],
-      ['Que devient une corde à vide quand on transpose vers l’aigu ?', 'Une note frettée', 'Une autre corde à vide', 'Un silence', 'Elle monte elle aussi du même nombre de cases.'],
+      ['Un ton plus haut, une corde à vide devient…', 'la case 2 de la même corde', 'toujours une corde à vide', 'un silence', 'Elle monte elle aussi de 2 cases.'],
     ],
   },
   { // 22
@@ -226,23 +233,23 @@ export const LECONS: LeconSource[] = [
     exemple: 'Sur Sol : Sol La Si Do Ré. Sol, Si et Ré sont dans l’accord ; La et Do relient.',
     chanson: 'Pour chaque note du passage, dis « accord », « passage » ou « approche ».',
     quiz: [
-      ['En Sol majeur, quel est l’accord vi ?', 'Mi mineur', 'Si mineur', 'La mineur', 'Le 6e degré de Sol majeur est Mi.'],
-      ['Sur un accord de Do, la note Ré est…', 'une note de passage', 'la tierce', 'la quinte', 'Do majeur contient Do, Mi et Sol.'],
+      ['En Sol majeur, quel est l’accord vi ?', 'Mim', 'Sim', 'Lam', 'Le 6e degré de Sol majeur est Mi.'],
+      ['Entre Do et Mi, sur un accord de Do, la note Ré est…', 'une note de passage', 'la tierce', 'la quinte', 'Do majeur contient Do, Mi et Sol. Ré relie Do à Mi.'],
       ['Un fill sert surtout à…', 'mener à la phrase suivante', 'jouer le plus vite possible', 'remplacer le temps 1', 'Il se place souvent en fin de phrase.'],
     ],
   },
   { // 23
-    etapes: ['Écris le plan du morceau.', 'Joue la version simple du début à la fin.', 'Mets le vrai rythme, section par section.', 'Ajoute les notes, puis isole ce qui résiste.'],
-    exemple: 'Semaine type : jour 1 le plan, jour 2 les fondamentales, jour 3 le rythme, jour 5 les notes, jour 6 le morceau entier.',
-    chanson: 'Le passage proposé est le plus rapide du morceau. Si tu peux le jouer à un peu plus de la moitié de sa vitesse, le reste est à ta portée.',
+    etapes: ['Voici la grille de la semaine : Mim – Sol – Do – Ré. Dis ses 4 fondamentales.', 'Joue-les en blanches, sans t’arrêter.', 'Dis « 1 (et 2) ET 3 4 », puis joue ce rythme sur Mi, à vide.', 'Joue maintenant la quinte sur le « ET » : le rythme reste, la ligne s’enrichit.'],
+    exemple: 'Semaine type : jour 1 le plan, jour 2 les fondamentales, jour 3 le rythme, jour 4 les autres notes, jour 5 les mesures qui résistent, jour 6 le morceau entier.',
+    chanson: 'Le passage proposé est le plus rapide du morceau. S’il passe lentement, le reste sera plus simple.',
     quiz: [
       ['Par quoi commencer un nouveau morceau ?', 'Écouter et faire le plan', 'Le passage le plus rapide', 'Le dernier refrain au tempo réel', 'Le plan te dit combien de motifs apprendre.'],
-      ['Un passage résiste. Que faire ?', 'L’isoler et ralentir', 'Rejouer tout le morceau', 'Le sauter définitivement', 'On travaille la mesure, puis on la replace.'],
+      ['Un passage résiste. Que faire ?', 'L’isoler et ralentir', 'Rejouer tout le morceau', 'Reprendre depuis le début à chaque erreur', 'Rejouer le reste entraîne ce que tu sais déjà. On travaille la mesure, puis on la replace.'],
       ['Un morceau est trop difficile pour l’instant si…', 'la version simple ne passe pas au tempo', 'il dure plus de 3 minutes', 'il a plus de 3 accords', 'C’est le premier niveau à atteindre.'],
     ],
   },
   { // 24
-    etapes: ['Choisis 3 ou 4 morceaux de styles différents.', 'Joues-en un par jour, en entier, de mémoire.', 'Note uniquement les mesures qui ont accroché.', 'Le lendemain, commence par ces mesures.'],
+    etapes: ['Écris sur une feuille les 3 ou 4 morceaux que tu préfères jouer.', 'À côté de chacun, note son style : varie-les si tu peux.', 'Joue les 4 premières mesures du premier, sans tablature.', 'Entoure l’endroit où tu t’arrêtes : tu commenceras par là demain.'],
     exemple: 'Un répertoire équilibré : un rock en croches, un morceau calme, un blues, un morceau de funk ou de reggae.',
     chanson: 'Dans « Mes chansons », choisis d’abord celles marquées « Facile ».',
     quiz: [
@@ -252,13 +259,13 @@ export const LECONS: LeconSource[] = [
     ],
   },
   { // 25
-    etapes: ['Joue les fondamentales de la grille.', 'Choisis un rythme d’une mesure et garde-le partout.', 'Ajoute une tierce ou une quinte par mesure.', 'Enlève une note sur trois : garde ce qui sonne le mieux.'],
+    etapes: ['Joue les fondamentales de Lam – Fa – Do – Sol.', 'Choisis un rythme d’une mesure et garde-le partout.', 'Ajoute une tierce ou une quinte par mesure.', 'Enlève une note sur trois : garde ce qui sonne le mieux.'],
     exemple: 'Sur Lam : La (tenu), Mi, silence, Do, Mi. Sur Fa, avec le même rythme : Fa (tenu), Do, silence, La, Do.',
     chanson: 'Prends le rythme du motif principal d’une de tes chansons et invente d’autres notes dessus.',
     quiz: [
       ['Quelle gamme pour débuter une improvisation en La mineur ?', 'La mineur pentatonique', 'La majeur', 'Sib majeur', 'La Do Ré Mi Sol conviennent à la tonalité.'],
       ['Quelles notes viser quand l’accord de Fa arrive ?', 'Fa, La ou Do', 'Sol ou Si', 'Mi ou Ré', 'Ce sont les notes de l’accord.'],
-      ['Pour qu’une idée se retienne…', 'on la répète', 'on n’y revient jamais', 'on ajoute des notes', 'La répétition crée le motif.'],
+      ['Pour qu’une idée se retienne…', 'on la répète', 'on change de rythme à chaque mesure', 'on ajoute des notes à chaque tour', 'La répétition crée le motif.'],
     ],
   },
   { // 26

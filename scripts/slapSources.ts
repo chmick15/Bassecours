@@ -1,0 +1,31 @@
+/** Slap : les sources ouvertes et lues. Elles servent à vérifier le cours ; l'application ne les affiche pas. */
+export interface Source { nom: string; url?: string }
+const src = (nom: string, url?: string): Source => ({ nom, url });
+export const S = {
+  berklee: src('Berklee Online', 'https://online.berklee.edu/takenote/slap-bass-lines-slap-technique/'),
+  bonedo: src('Bonedo', 'https://www.bonedo.de/artikel/slap-bass-lernen-fuer-anfaenger'),
+  gw: src('Guitar World', 'https://www.guitarworld.com/lessons/techniques/how-to-play-slap-bass'),
+  premier: src('Premier Guitar', 'https://www.premierguitar.com/on-bass-slap-bass-fundamentals'),
+  dummies: src('Dummies', 'https://www.dummies.com/article/academics-the-arts/music/instruments/bass-guitar/how-to-position-your-right-hand-on-a-bass-guitar-for-slap-style-playing-154787/'),
+  bassetbass: src('BassetBass', 'https://bassetbass.fr/apprentissage/slap-basse-technique/'),
+  electrique: src('basse-electrique.fr', 'https://www.basse-electrique.fr/apprendre-la-basse/slap-basse'),
+  better: src('Better World Music School', 'https://www.betterworldmusicschool.com/post/slap-bass-technique-kinematics-tone-and-pocket-control'),
+  playbetter: src('Play Bass Better', 'https://playbassbetter.com/blog/slap-bass-exercises/'),
+  notreble: src('No Treble', 'https://www.notreble.com/?p=112917'),
+  aller: src('No Treble, pouce aller-retour', 'https://www.notreble.com/buzz/2009/05/26/lesson-double-thumb-technique/'),
+  sbl: src('Scott’s Bass Lessons (livret PDF)', 'https://public-workbooks.s3.amazonaws.com/SBL%20-%20L721%20-%20How%20To%20Slap%20Bass.pdf'),
+  essentials: src('Slap Bass Essentials, de J. des Prés et B. Brunel (livre)'),
+  artist: src('ArtistWorks', 'https://blog.artistworks.com/slap-bass-guitar-lesson-popping-pull-offs'),
+  obc: src('Online Bass Courses', 'https://onlinebasscourses.com/lessons/technique/advanced-1-16th-note-slap-bass-groove-can-you-play-it/'),
+  wooten: src('Victor Wooten, Guitar World', 'https://www.guitarworld.com/features/victor-wooten-sums-up-his-slap-technique'),
+  trinity: src('Trinity College London, programme officiel (PDF)', 'https://www.trinitycollege.com/resource?id=7897'),
+  hein: src('Ethan Hein, professeur de musique', 'https://ethanhein.com/wp/2022/patrice-rushens-memory-songs/'),
+  talking: src('TalkingBass', 'https://www.talkingbass.net/forget-me-nots-slap-bass-riff/'),
+  fmn: src('Online Bass Courses, « Forget Me Nots »', 'https://onlinebasscourses.com/player-profiles/learn-to-play-forget-me-nots-freddie-washington-bass-line/'),
+  mib: src('Wikipédia, « Men in Black »', 'https://en.wikipedia.org/wiki/Men_in_Black_(song)'),
+  bpm: src('AcousticBrainz', 'https://acousticbrainz.org/4a2edeed-5026-425b-b337-90163064ff12'),
+  vingt: src('Guitar World, 20 morceaux en slap', 'https://www.guitarworld.com/features/greatest-slap-bass-songs'),
+  flea: src('MusicRadar', 'https://www.musicradar.com/news/nine-of-fleas-funkiest-red-hot-chili-peppers-basslines-'),
+  flea10: src('Guitar World, Flea', 'https://www.guitarworld.com/features/fleas-10-greatest-bass-playing-moments'),
+  stomp: src('Guitar World, Louis Johnson', 'https://www.guitarworld.com/features/louis-johnson-on-stomp'),
+} satisfies Record<string, Source>;

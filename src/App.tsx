@@ -8,30 +8,43 @@ import {
   Pause,
   Play,
   Repeat,
+  Search,
   SkipBack,
   SlidersHorizontal,
   Dumbbell,
-  Youtube,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BassTunerStrip, LiveNoteMatchStatus } from './components/BassTunerStrip';
-import { galluMascot } from './components/GalluGuide';
+import galluHead from './assets/images/gallu-tete.webp';
+import { galluBus } from './features/gallu/galluBus';
+import { IconSwap } from './components/IconSwap';
 import { ImportDialog, type ImportReport } from './components/ImportDialog';
 import { MetronomeSettings, PlayerSettings, SettingsRange, SettingsSection, SettingsSelect, SettingsSwitch, SpeedTrainerSettings } from './components/PlayerSettings';
 import { ProgrammeScreen } from './screens/ProgrammeScreen';
+import { FingerBar } from './components/FingerLegend';
 import { FreePlayer } from './components/FreePlayer';
+import { readSoundSource, saveSoundSource, shouldRealign, smoothDrift, type SoundSource } from './lib/videoSync';
+import { applySlapSounds } from './lib/slapSounds';
+import { applySongEffects } from './lib/songEffects';
+import { markTabNotation, startFullRestsAtBarStart } from './lib/tabNotation';
 import { usePracticeClock } from './features/pedagogy/usePracticeClock';
 import { RatingBar } from './components/RatingBar';
+import type { ReplayItem } from './features/pedagogy/replay';
 import { FREE_SESSION, loadLastSteps, pathStatus, practicePaths, stepsOf } from './features/pedagogy/practicePaths';
+import { FINGERS, rightHandLabels } from './lib/fingers';
 import { wholeRhythmTex } from './lib/songCoach';
 import { PathScreen } from './screens/PathScreen';
 import { SessionScreen } from './screens/SessionScreen';
 import { SongsScreen } from './screens/SongsScreen';
 import { TodayScreen } from './screens/TodayScreen';
-import { ToolsScreen, type ToolId } from './screens/ToolsScreen';
-import { buildExerciseContext, findSession, slowerBpm, startingBpm } from './features/pedagogy/sessionSteps';
+import { ToolsScreen } from './screens/ToolsScreen';
+import { SearchScreen } from './screens/SearchScreen';
+import type { SearchTarget } from './features/search/search';
+import type { ToolId } from './features/pedagogy/tools';
+import { buildExerciseContext, findSession, nextSession, slowerBpm, startingBpm } from './features/pedagogy/sessionSteps';
 import { useCourse } from './features/pedagogy/useCourse';
-import { LibraryBrowserView } from './components/LibraryBrowserView';
 import {
   ActiveBeatSnapshot,
   Fretboard,
@@ -57,8 +70,8 @@ import {
 } from './features/pedagogy/courseModel';
 import {
   CourseProgressState,
-  loadCourseProgress,
-  saveCourseProgress,
+  createProgressWriter,
+  openCourseProgress,
   setExerciseOutcome,
   type DueReviewItem,
   type ExerciseOutcome,
@@ -99,13 +112,11 @@ import {
 import {
   base64ToUint8,
   deleteLibraryFolder,
-  deleteLibrarySong,
   deleteLibrarySongsBatch,
   findDuplicateSong,
   initializeAndLoadLibrary,
   LibraryFolder,
   LibrarySong,
-  parseLibraryBackupJson,
   saveLibraryBatch,
   saveLibraryFolder,
   saveLibrarySong,
@@ -115,7 +126,7 @@ import {
 } from './lib/libraryStore';
 import { playBassReferenceMidi } from './lib/bassTonePlayer';
 import { exportScoreToPdf } from './lib/pdfExporter';
-import { formatTuningLabel, parseSongsterrHar } from './lib/songsterrHarParser';
+import { formatTuningLabel, parseSongsterrHar, refreshedSong } from './lib/songsterrHarParser';
 import {
   buildLyricPhrases,
   buildPlaybackLyricCues,
@@ -154,6 +165,13 @@ const EMPTY_SNAPSHOT: ActiveBeatSnapshot = {
 
 type ScoreTheme = 'light' | 'dark';
 type ScoreStaffMode = 'tab' | 'both';
+
+/** Lecture : la portée seule, ou la portée et la tablature pour vérifier. */
+function showReadingTab(score: alphaTab.model.Score, show: boolean): void {
+  const staff = score.tracks[0].staves[0];
+  staff.showTablature = show;
+  staff.showStandardNotation = true;
+}
 const SCORE_THEME_STORAGE_KEY = 'basscours.scoreTheme.v1';
 const SCORE_STAFF_MODE_STORAGE_KEY = 'basscours.scoreStaffMode.v1';
 const SHOW_TAB_RHYTHM_STORAGE_KEY = 'basscours.showTabRhythm.v1';
@@ -161,6 +179,10 @@ const LYRIC_OFFSET_STORAGE_KEY = 'basscours.lyricOffsetTicks.v1';
 
 function applyScoreThemeResources(settings: alphaTab.Settings, theme: ScoreTheme): void {
   const res = settings.display.resources;
+  // Des chiffres lisibles la basse en main, et des lignes un peu plus écartées pour qu'ils ne se touchent pas.
+  res.tablatureFont = new alphaTab.model.Font('Arial, sans-serif', 18);
+  res.graceFont = new alphaTab.model.Font('Arial, sans-serif', 14);
+  res.engravingSettings.tabLineSpacing = 16;
   if (theme === 'dark') {
     res.staffLineColor = new alphaTab.model.Color(88, 88, 96, 255);
     res.barSeparatorColor = new alphaTab.model.Color(138, 138, 148, 255);
@@ -178,6 +200,32 @@ function applyScoreThemeResources(settings: alphaTab.Settings, theme: ScoreTheme
   }
 }
 
+const FINGER_COLORS_STORAGE_KEY = 'basscours.fingerColors.v1';
+/** Couleurs voulues, sauf refus écrit. Lu ici pour que chaque partition ouverte respecte le choix. */
+const fingerColorsWanted = (): boolean => {
+  try {
+    return localStorage.getItem(FINGER_COLORS_STORAGE_KEY) !== 'non';
+  } catch {
+    return true;
+  }
+};
+
+/** Chaque note prend la couleur du doigt qui la joue : chiffre de la tablature et tête de note. Une corde à vide garde la couleur normale. */
+function colorFingers(score: alphaTab.model.Score, settings: alphaTab.Settings, on: boolean): void {
+  const dark = settings.display.resources.mainGlyphColor.r > 128;
+  const color = (hex: string) => new alphaTab.model.Color(Number.parseInt(hex.slice(1, 3), 16), Number.parseInt(hex.slice(3, 5), 16), Number.parseInt(hex.slice(5, 7), 16), 255);
+  for (const track of score.tracks) for (const staff of track.staves) for (const bar of staff.bars) for (const voice of bar.voices) for (const beat of voice.beats) for (const note of beat.notes) {
+    const finger = FINGERS.find((f) => f.n === Number(note.leftHandFinger));
+    if (!finger) continue;
+    if (!on && !note.style) continue;
+    note.style ??= new alphaTab.model.NoteStyle();
+    for (const part of [alphaTab.model.NoteSubElement.GuitarTabFretNumber, alphaTab.model.NoteSubElement.StandardNotationNoteHead]) {
+      if (on) note.style.colors.set(part, color(dark ? finger.sombre : finger.clair));
+      else note.style.colors.delete(part);
+    }
+  }
+}
+
 function applyScoreStaffMode(
   score: alphaTab.model.Score | null,
   settings: alphaTab.Settings,
@@ -188,6 +236,7 @@ function applyScoreStaffMode(
     ? alphaTab.TabRhythmMode.ShowWithBars
     : alphaTab.TabRhythmMode.Hidden;
   if (!score) return;
+  if (!settings.notation.elements.get(alphaTab.NotationElement.EffectFingering)) colorFingers(score, settings, fingerColorsWanted());
   for (const track of score.tracks) {
     for (const staff of track.staves) {
       if (staff.isPercussion) continue;
@@ -196,6 +245,19 @@ function applyScoreStaffMode(
       }
     }
   }
+  markTabNotation(score, mode !== 'both');
+}
+
+/** Sur téléphone, quatre mesures par ligne se chevauchent : chiffres, crochets et points deviennent illisibles. */
+const normalBarsPerRow = () => (window.innerWidth < 640 ? 2 : 4);
+
+/**
+ * Une dernière ligne complète prend toute la largeur, comme les autres : sinon ses mesures paraissent plus courtes,
+ * alors qu'elles durent autant. Une ligne incomplète reste compacte : une seule mesure étirée tromperait aussi.
+ */
+function fitLastRow(settings: alphaTab.Settings, score: alphaTab.model.Score | null): void {
+  const perRow = settings.display.barsPerRow;
+  settings.display.lastSystemFillThreshold = score && perRow > 0 && score.masterBars.length % perRow === 0 ? 0 : 1;
 }
 
 export default function App() {
@@ -214,25 +276,31 @@ export default function App() {
     visible: number[];
   } | null>(null);
   const needsVisibleRerenderRef = useRef<boolean>(false);
+  const fitTwoLinesRef = useRef<() => void>(() => {});
 
   const [activeView, setActiveView] = useState<
-    'home' | 'parcours' | 'programme' | 'library' | 'tools' | 'practice'
+    'home' | 'parcours' | 'programme' | 'library' | 'tools' | 'practice' | 'search'
   >('home');
   const [sessionId, setSessionId] = useState('');
   const [tool, setTool] = useState<ToolId | null>(null);
   const [review, setReview] = useState<DueReviewItem | null>(null);
   /** Parcours libre ouvert, et exercice en cours dans ce parcours. */
   const [path, setPath] = useState<{ id: PracticePath['id']; stepId?: string; from?: { id: PracticePath['id']; stepId: string } } | null>(null);
-  const [free, setFree] = useState<{ step: PathStep; index: number; slowed: boolean } | null>(null);
-  const [songBack, setSongBack] = useState<'parcours' | 'library' | 'tools'>('library');
+  const [free, setFree] = useState<{ step: PathStep; index: number; slowed: boolean; back?: 'home' | 'session' } | null>(null);
+  const [songBack, setSongBack] = useState<'parcours' | 'library' | 'tools' | 'search'>('library');
   const [importOpen, setImportOpen] = useState(false);
   /** Chaque ouverture prend un numéro : un chargement plus ancien qui se termine tard ne remplace plus l'écran en cours. */
   const loadTokenRef = useRef(0);
+  /** L'étape quittée pour jouer une chanson : « retour » y ramène. */
+  const pathBeforeSong = useRef<{ id: PracticePath['id']; stepId?: string } | null>(null);
   const [toolsOpen, setToolsOpen] = useState(false);
   /** Écran d'où la séance a été ouverte : « Quitter » y ramène. */
-  const [sessionFrom, setSessionFrom] = useState<'home' | 'programme'>('home');
+  const [sessionFrom, setSessionFrom] = useState<'home' | 'programme' | 'search'>('home');
+  const [startStep, setStartStep] = useState<number | undefined>();
+  /** La recherche garde ses mots : « retour » retrouve les mêmes résultats. */
+  const [query, setQuery] = useState('');
+  const [fromSearch, setFromSearch] = useState<{ ideas?: number } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [advancedLibrary, setAdvancedLibrary] = useState(false);
   const course = useCourse();
   const [folders, setFolders] = useState<LibraryFolder[]>([]);
   const [librarySongs, setLibrarySongs] = useState<LibrarySong[]>([]);
@@ -247,7 +315,12 @@ export default function App() {
   const [visibleTrackIndexes, setVisibleTrackIndexes] = useState<number[]>([]);
   const [focusTrackIndex, setFocusTrackIndex] = useState<number>(0);
 
-  const [showFretboard, setShowFretboard] = useState(true);
+  // Le manche prend la place de deux lignes de partition : il s'ouvre à la demande, et le choix est gardé.
+  const [showFretboard, setShowFretboard] = useState(() => localStorage.getItem('basscours_manche_v1') === '1');
+  const toggleFretboard = () => setShowFretboard((open) => {
+    localStorage.setItem('basscours_manche_v1', open ? '0' : '1');
+    return !open;
+  });
   const [showMixer, setShowMixer] = useState(false);
   const [showTuner, setShowTuner] = useState(false);
   const [showYoutube, setShowYoutube] = useState(false);
@@ -294,6 +367,15 @@ export default function App() {
   const [tabSeekSeq, setTabSeekSeq] = useState<number>(0);
   const tabSongMsRef = useRef<number>(0);
   const suppressYtSeekUntilRef = useRef<number>(0);
+  /** L'élève se déplace : la vidéo le rejoint, et le réglage fin de la vitesse attend qu'elle soit arrivée. */
+  const noteUserSeek = () => {
+    lastManualSeekAtRef.current = performance.now();
+    loopSeekAtRef.current = performance.now();
+    suppressYtSeekUntilRef.current = 0;
+    ytSmoothedErrRef.current = 0;
+    prevLoopTickRef.current = null;
+    lastMetronomeSlotRef.current = null;
+  };
   const loopSeekAtRef = useRef<number>(0);
   const lastYtSpeedAdjustAtRef = useRef<number>(0);
   const lastYtCursorSnapAtRef = useRef<number>(0);
@@ -340,6 +422,10 @@ export default function App() {
       return 'dark';
     }
   });
+  const scoreSectionRef = useRef<HTMLElement | null>(null);
+  /** Tablature cachée : on joue de mémoire ou à l'oreille, puis on vérifie. */
+  const [scoreHidden, setScoreHidden] = useState(false);
+  const [fingerColors, setFingerColors] = useState(fingerColorsWanted);
   const scoreThemeRef = useRef<ScoreTheme>(scoreTheme);
   scoreThemeRef.current = scoreTheme;
   const [scoreStaffMode, setScoreStaffMode] = useState<ScoreStaffMode>(() => {
@@ -386,22 +472,26 @@ export default function App() {
   const [error, setError] = useState('');
 
 
-  const [courseProgress, setCourseProgress] = useState<CourseProgressState>(() =>
-    loadCourseProgress()
-  );
+  const [opened] = useState(openCourseProgress);
+  const [progressRescue, setProgressRescue] = useState(opened.rescue);
+  const [courseProgress, setCourseProgress] = useState<CourseProgressState>(opened.state);
+  const [progressWriter] = useState(() => createProgressWriter(opened.state));
   const [activeExercise, setActiveExercise] = useState<ActiveCourseExerciseContext | null>(
     null
   );
 
+  // Un autre onglet a enregistré quelque chose : on l'affiche ici aussi.
   useEffect(() => {
-    saveCourseProgress(courseProgress);
-  }, [courseProgress]);
+    const onStorage = () => setCourseProgress(progressWriter.refresh());
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [progressWriter]);
 
   const handleCourseProgressChange = useCallback(
     (updater: (prev: CourseProgressState) => CourseProgressState) => {
-      setCourseProgress((prev) => updater(prev));
+      setCourseProgress(progressWriter.update(updater));
     },
-    []
+    [progressWriter]
   );
 
   const baseTempoBpmRef = useRef(baseTempoBpm);
@@ -538,10 +628,12 @@ export default function App() {
       }
       setYoutubeSyncPointsMap(seededSyncMap);
       if (opts?.autoOpen !== false) {
-        const shouldAutoOpen = videos.length > 0 && isOnline;
-        setSynthMutedForYoutube(shouldAutoOpen);
+        const source = readSoundSource();
+        const shouldAutoOpen = videos.length > 0 && isOnline && source !== 'tab';
+        const muted = shouldAutoOpen && source === 'video';
+        setSynthMutedForYoutube(muted);
         if (apiRef.current) {
-          apiRef.current.masterVolume = shouldAutoOpen ? 0 : masterVolume;
+          apiRef.current.masterVolume = muted ? 0 : masterVolume;
         }
         setShowYoutube(shouldAutoOpen);
       }
@@ -565,6 +657,7 @@ export default function App() {
       }
       applyAdaptationsToScore(rawScore, initialConfigs, api.settings);
       applyScoreStaffMode(rawScore, api.settings, staffMode, showTabRhythmRef.current);
+      applySlapSounds(rawScore);
 
       const { visible, focus, resolvedMode } = selection;
 
@@ -602,6 +695,7 @@ export default function App() {
       // Reserve clean vertical room below every TAB system row for Songsterr-style lyrics
       api.settings.display.systemPaddingBottom = showLyricsRef.current && lyricsAvailable ? 34 : 12;
       api.settings.display.lastSystemPaddingBottom = showLyricsRef.current && lyricsAvailable ? 42 : 16;
+      fitLastRow(api.settings, rawScore);
       api.updateSettings();
 
       setConfigs(initialConfigs);
@@ -712,8 +806,18 @@ export default function App() {
         const importer = new alphaTab.importer.AlphaTexImporter();
         // Le tempo écrit ne suivrait pas la vitesse choisie : on le masque
         api.settings.notation.elements.set(alphaTab.NotationElement.EffectTempo, false);
+        // Nom de piste, accordage et nuance par défaut n'apprennent rien ici, et prennent la place des notes sur téléphone.
+        api.settings.notation.elements.set(alphaTab.NotationElement.TrackNames, false);
+        api.settings.notation.elements.set(alphaTab.NotationElement.GuitarTuning, false);
+        api.settings.notation.elements.set(alphaTab.NotationElement.EffectDynamics, /\bdy /.test(ctx.alphaTex));
+        // Doigts de la main gauche : une couleur par doigt remplace les petits chiffres.
+        api.settings.notation.fingeringMode = alphaTab.FingeringMode.SingleNoteEffectBand;
+        api.settings.notation.elements.set(alphaTab.NotationElement.EffectFingering, false);
         importer.initFromString(ctx.alphaTex, api.settings);
         const parsedScore = importer.readScore();
+        if (rightHandLabels(ctx.alphaTex) === 'initiale') {
+          for (const bar of parsedScore.tracks[0].staves[0].bars) for (const beat of bar.voices[0].beats) if (beat.text === 'index' || beat.text === 'majeur') beat.text = beat.text.charAt(0);
+        }
 
         practiceModeRef.current = 'bass';
         // Sans batterie, c'est le métronome qui donne les temps : plusieurs consignes demandent de « suivre le clic ».
@@ -724,6 +828,10 @@ export default function App() {
         const readsStaff = ctx.weekNum >= 3 && ctx.exerciseKey?.endsWith('-lecture');
         const adapted = loadAdaptedScore(parsedScore, `${ctx.sessionId} — ${ctx.exerciseName}`, readsStaff ? 'both' : undefined);
         if (!adapted) return;
+        if (ctx.staffOnly) {
+          showReadingTab(parsedScore, false);
+          api.renderScore(parsedScore, visibleIndexesRef.current);
+        }
 
         // La vidéo d'une chanson ne doit pas continuer sous un exercice.
         setShowYoutube(false);
@@ -739,8 +847,9 @@ export default function App() {
         }
 
         // Auto-loop exercise excerpts so the player can repeat smoothly
-        setIsLooping(true);
-        api.isLooping = true;
+        setScoreHidden(Boolean(ctx.hidden || ctx.staffOnly));
+        setIsLooping(!ctx.once);
+        api.isLooping = !ctx.once;
 
         // Toutes les pistes d'un exercice s'entendent : basse, et parfois accords et batterie.
         const nextConfigs: Record<number, TrackAdaptationConfig> = { ...configsRef.current };
@@ -765,7 +874,7 @@ export default function App() {
           wasPlaying: false,
           savedTick: 0,
           savedRange: null,
-          savedLooping: true,
+          savedLooping: !ctx.once,
         };
 
         // Apply immediately as well in case MIDI is already loaded
@@ -834,7 +943,10 @@ export default function App() {
       setNotice('');
 
       try {
-        api.settings.notation.elements.set(alphaTab.NotationElement.EffectTempo, true);
+        for (const shown of [alphaTab.NotationElement.EffectTempo, alphaTab.NotationElement.TrackNames, alphaTab.NotationElement.GuitarTuning, alphaTab.NotationElement.EffectDynamics, alphaTab.NotationElement.EffectFingering]) api.settings.notation.elements.set(shown, true);
+        // Sur téléphone, le nom de l'instrument prendrait un quart de chaque ligne.
+        if (window.innerWidth < 640) api.settings.notation.elements.set(alphaTab.NotationElement.TrackNames, false);
+        api.settings.notation.fingeringMode = alphaTab.FingeringMode.ScoreDefault;
         const parsedSongJson: SongsterrExportFile | null = options?.songsterrJson ?? null;
         let parsedScore: alphaTab.model.Score;
         if (options?.fileFormat === 'alphatex') {
@@ -843,6 +955,7 @@ export default function App() {
           parsedScore = importer.readScore();
         } else {
           parsedScore = alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, api.settings);
+          if (parsedSongJson) applySongEffects(parsedScore, parsedSongJson);
         }
 
         if (parsedScore.tracks.length === 0 || parsedScore.masterBars.length === 0) {
@@ -905,7 +1018,7 @@ export default function App() {
   const playLibrarySong = useCallback(
     async (
       song: LibrarySong,
-      targetRange?: { startBar: number; endBar: number; label?: string }
+      targetRange?: { startBar: number; endBar: number; label?: string; percent?: number }
     ) => {
       const api = apiRef.current;
       if (!api) return;
@@ -968,7 +1081,8 @@ export default function App() {
           }
         }
         // Wait 1 frame so practice container is visible (>120px) and alphaTab renders directly into it
-        await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+        // (le minuteur prend le relais si la fenêtre est cachée : elle ne dessine plus)
+        await new Promise<void>((resolve) => { window.requestAnimationFrame(() => resolve()); window.setTimeout(resolve, 300); });
         await loadScoreFromBytes(fileName, bytes, song.title, {
           source: song.source,
           librarySongId: song.id,
@@ -984,6 +1098,16 @@ export default function App() {
           if (targetRange && targetRange.startBar >= 1 && loadedScore.masterBars.length > 0) {
             pendingPassageRef.current = targetRange;
             applyPassage();
+            if (targetRange.percent) {
+              // On apprend un passage au ralenti : la vidéo ne sait pas ralentir finement, les instruments si.
+              setShowYoutube(false);
+              setSynthMutedForYoutube(false);
+              api.masterVolume = masterVolumeRef.current > 0.01 ? masterVolumeRef.current : lastNonZeroVolumeRef.current || 0.9;
+              const bpm = Math.max(30, Math.round(baseTempoBpmRef.current * targetRange.percent));
+              targetBpmRef.current = bpm;
+              setTargetBpm(bpm);
+              api.playbackSpeed = bpm / Math.max(1, baseTempoBpmRef.current);
+            }
           }
         }
 
@@ -1023,7 +1147,7 @@ export default function App() {
     settings.notation.elements.set(alphaTab.NotationElement.EffectMarker, true);
     settings.notation.elements.set(alphaTab.NotationElement.EffectTempo, true);
     // Match Songsterr's clean 4-bars-per-row rhythm layout by default (Parcours switches to 2 wide bars automatically)
-    settings.display.barsPerRow = 4;
+    settings.display.barsPerRow = normalBarsPerRow();
     settings.display.stretchForce = 1.05;
     settings.display.padding = [20, 14, 24, 14];
     settings.display.systemPaddingBottom = 12;
@@ -1032,7 +1156,9 @@ export default function App() {
       ? alphaTab.TabRhythmMode.ShowWithBars
       : alphaTab.TabRhythmMode.Hidden;
     settings.player.enablePlayer = true;
-    settings.player.soundFont = `${import.meta.env.BASE_URL}soundfont/sonivox.sf3`;
+    // Le slap d'abord : à numéro égal, alphaTab garde le premier son chargé. Les autres instruments suivent.
+    settings.player.soundFont = `${import.meta.env.BASE_URL}soundfont/slapbass.sf2`;
+    let bankAsked = false;
     settings.player.scrollElement = scoreHostRef.current;
     settings.player.enableCursor = true;
     settings.player.enableAnimatedBeatCursor = true;
@@ -1075,6 +1201,11 @@ export default function App() {
 
     api.soundFontLoaded.on(() => {
       if (cancelled) return;
+      if (!bankAsked) {
+        bankAsked = true;
+        api.loadSoundFont(`${import.meta.env.BASE_URL}soundfont/sonivox.sf3`, true);
+        return;
+      }
       setSoundFontReady(true);
     });
 
@@ -1140,13 +1271,17 @@ export default function App() {
     });
 
     api.playerFinished.on(() => {
+      // En boucle, alphaTab annonce une fin à chaque tour alors que la musique continue.
+      if (api.isLooping) return;
       setIsPlaying(false);
       lastMetronomeSlotRef.current = null;
     });
 
     api.postRenderFinished.on(() => {
       if (cancelled) return;
+      startFullRestsAtBarStart(api.boundsLookup);
       setLyricsSystems(extractScoreLyricsLayout(api, scoreRef.current));
+      fitTwoLinesRef.current();
     });
 
     api.activeBeatsChanged.on((args) => {
@@ -1156,6 +1291,13 @@ export default function App() {
         args.activeBeats[0] ??
         null;
       if (beat) {
+        const note = beat.notes.find((n) => !n.isTieDestination);
+        if (note) {
+          galluBus.pluckAt = performance.now();
+          galluBus.fret = note.isDead ? 0 : note.fret;
+          // alphaTab compte les cordes depuis la plus grave ; sur une 5 cordes, on ignore le Si.
+          galluBus.string = note.string - 1 - Math.max(0, beat.voice.bar.staff.tuning.length - 4);
+        }
         setSnapshot((prev) => ({
           ...prev,
           beat,
@@ -1165,9 +1307,7 @@ export default function App() {
     });
 
     api.beatMouseDown.on((beat) => {
-      lastManualSeekAtRef.current = performance.now();
-      prevLoopTickRef.current = null;
-      lastMetronomeSlotRef.current = null;
+      noteUserSeek();
       const score = scoreRef.current;
       if (!beat || !score) return;
       const barInfo = findMasterBarForTick(score, beat.absolutePlaybackStart);
@@ -1217,6 +1357,10 @@ export default function App() {
         return;
       }
       const isPausedNow = api.playerState !== alphaTab.synth.PlayerState.Playing;
+      galluBus.playing = !isPausedNow;
+      galluBus.beat = scoreTickNow / 960;
+      galluBus.beatAt = performance.now();
+      galluBus.bpm = args.modifiedTempo || tempoBpm;
 
       // Always keep unthrottled live playback position in tabSongMsRef so YouTube PLL sync
       // never compares against a stale 250ms-bucketed timestamp!
@@ -1343,6 +1487,7 @@ export default function App() {
       const msg = event instanceof Error ? event.message : String(event);
       if (!fallbackAttempted && /soundfont/i.test(msg)) {
         fallbackAttempted = true;
+        bankAsked = true;
         api.loadSoundFont(`${import.meta.env.BASE_URL}soundfont/sonivox.sf2`, false);
         return;
       }
@@ -1531,9 +1676,7 @@ export default function App() {
     const score = scoreRef.current;
     if (!api || !score || !score.masterBars.length) return;
     const clamped = Math.max(0, Math.min(0.999, ratio));
-    lastManualSeekAtRef.current = performance.now();
-    prevLoopTickRef.current = null;
-    lastMetronomeSlotRef.current = null;
+    noteUserSeek();
     const lastMb = score.masterBars[score.masterBars.length - 1];
     const totalTicks = lastMb.start + lastMb.calculateDuration();
     const targetTick = Math.round(totalTicks * clamped);
@@ -1544,9 +1687,7 @@ export default function App() {
     const api = apiRef.current;
     if (!api) return;
     cancelActiveCountIn();
-    lastManualSeekAtRef.current = performance.now();
-    prevLoopTickRef.current = null;
-    lastMetronomeSlotRef.current = null;
+    noteUserSeek();
     const startTick = api.isLooping && api.playbackRange ? api.playbackRange.startTick : 0;
     api.tickPosition = startTick;
   }
@@ -1637,7 +1778,22 @@ export default function App() {
       return;
     }
 
-    // 2. Smooth EMA-filtered PLL speed lock (eliminates jitter from ~250ms YT timestamp steps!)
+    // 2. On entend la tablature : corriger rarement, d'un seul coup (voir videoSync.ts)
+    if (!synthMutedForYoutubeRef.current) {
+      const wantedSpeed = Math.max(0.25, Math.min(2, payload.ytRate * payload.aheadRate));
+      ytSmoothedErrRef.current = smoothDrift(ytSmoothedErrRef.current, err);
+      if (shouldRealign({ smoothedErr: ytSmoothedErrRef.current, sinceLastMs: now - Math.max(lastYtSpeedAdjustAtRef.current, lastYtCursorSnapAtRef.current), speed: Math.max(0.1, api.playbackSpeed || 1), wantedSpeed })) {
+        lastYtSpeedAdjustAtRef.current = now;
+        suppressYtSeekUntilRef.current = now + 450;
+        ytSmoothedErrRef.current = 0;
+        api.playbackSpeed = wantedSpeed;
+        tabSongMsRef.current = Math.max(0, payload.tabSec) * 1000;
+        api.timePosition = tabSongMsRef.current / wantedSpeed;
+      }
+      return;
+    }
+
+    // 3. Smooth EMA-filtered PLL speed lock (eliminates jitter from ~250ms YT timestamp steps!)
     ytSmoothedErrRef.current = ytSmoothedErrRef.current * 0.65 + err * 0.35;
     const smoothErr = ytSmoothedErrRef.current;
     const correction =
@@ -1649,6 +1805,8 @@ export default function App() {
     const currentSpeed = Math.max(0.1, api.playbackSpeed || 1);
     if (Math.abs(desiredSpeed - currentSpeed) > 0.008 && now - lastYtSpeedAdjustAtRef.current > 140) {
       lastYtSpeedAdjustAtRef.current = now;
+      // alphaTab annonce un déplacement à chaque changement de vitesse : la vidéo ne doit pas y réagir
+      suppressYtSeekUntilRef.current = now + 450;
       api.playbackSpeed = desiredSpeed;
     }
   }
@@ -1823,6 +1981,7 @@ export default function App() {
       // En 6/8, un temps compté vaut une croche : deux fois plus rapide que la noire.
       bpm: (targetBpmRef.current * (scoreRef.current?.masterBars[startBarIndex]?.timeSignatureDenominator ?? 4)) / 4,
       onVisualBeat: (beatIdx) => {
+        galluBus.countAt = performance.now();
         setSnapshot((prev) => ({ ...prev, beatInBar: beatIdx }));
       },
       onComplete: () => {
@@ -1952,6 +2111,24 @@ export default function App() {
     }
   }
 
+  /** Dans une chanson, la ligne suivante doit toujours se voir : si deux lignes ne tiennent pas, on réduit un peu. */
+  fitTwoLinesRef.current = () => {
+    const api = apiRef.current;
+    const host = scoreHostRef.current;
+    const systems = api?.boundsLookup?.staffSystems;
+    if (!api || !host || !systems?.length || host.clientHeight < 100) return;
+    const scale = api.settings.display.scale;
+    const heights = systems.map((s) => s.realBounds.h / scale).sort((a, b) => a - b);
+    const line = heights[Math.floor(heights.length / 2)];
+    const next = activeView === 'practice' && systems.length > 1
+      ? Math.round(Math.max(0.75 * scoreZoom, Math.min(scoreZoom, (host.clientHeight - 24) / (2 * line))) * 100) / 100
+      : scoreZoom;
+    if (Math.abs(next - scale) < 0.03) return;
+    api.settings.display.scale = next;
+    api.updateSettings();
+    api.render();
+  };
+
   function handleScoreZoomChange(nextZoom: number) {
     setScoreZoom(nextZoom);
     const api = apiRef.current;
@@ -1968,12 +2145,13 @@ export default function App() {
       api.settings.display.barsPerRow = 2;
       api.settings.display.stretchForce = 1.6;
     } else if (mode === 'normal') {
-      api.settings.display.barsPerRow = 4;
+      api.settings.display.barsPerRow = normalBarsPerRow();
       api.settings.display.stretchForce = 1.05;
     } else {
       api.settings.display.barsPerRow = -1;
       api.settings.display.stretchForce = 1.0;
     }
+    fitLastRow(api.settings, scoreRef.current);
     api.updateSettings();
     api.render();
   }
@@ -2109,8 +2287,32 @@ export default function App() {
     applyScoreThemeResources(api.settings, next);
     api.updateSettings();
     if (scoreRef.current) {
+      if (activeExercise) colorFingers(scoreRef.current, api.settings, fingerColors);
       api.render();
     }
+  }
+
+  function handleToggleFingerColors() {
+    const on = !fingerColors;
+    setFingerColors(on);
+    try {
+      localStorage.setItem(FINGER_COLORS_STORAGE_KEY, on ? 'oui' : 'non');
+    } catch {
+      // Stockage bloqué : le choix reste valable pour cette visite.
+    }
+    const api = apiRef.current;
+    if (!api || !scoreRef.current || !activeExercise) return;
+    colorFingers(scoreRef.current, api.settings, on);
+    api.renderScore(scoreRef.current, visibleIndexesRef.current);
+  }
+
+  function toggleScoreHidden() {
+    const hide = !scoreHidden;
+    setScoreHidden(hide);
+    const score = scoreRef.current;
+    if (!activeExercise?.staffOnly || !score) return;
+    showReadingTab(score, !hide);
+    apiRef.current?.renderScore(score, visibleIndexesRef.current);
   }
 
   function handleToggleScoreStaffMode() {
@@ -2155,7 +2357,7 @@ export default function App() {
   function handleConvertCurrentSongToOpenString() {
     const score = scoreRef.current;
     if (!score) return;
-    // Pour une chanson importée, l'analyseur garde liaisons, doubles points et notes étouffées ; sinon, on lit la partition affichée.
+    // Pour une chanson importée, l'analyseur garde liaisons, doubles points et notes fantômes ; sinon, on lit la partition affichée.
     const imported = librarySongsRef.current.find((s) => s.id === activeLibrarySongId);
     const tex = (imported && wholeRhythmTex(imported)) || buildOpenStringAlphaTexFromScore(score, focusTrackIndexRef.current, 4, 0, 'all');
     if (!tex) {
@@ -2289,18 +2491,21 @@ export default function App() {
   ): Promise<ImportReport> {
     const added: LibrarySong[] = [];
     const existing: LibrarySong[] = [];
+    const updated: LibrarySong[] = [];
     const failed: ImportReport['failed'] = [];
     const warnings: string[] = [];
     const api = apiRef.current;
-    if (!api) return { added, existing, warnings, failed: [{ fileName: 'Import', reason: 'le lecteur n’est pas encore prêt, réessaie' }] };
+    if (!api) return { added, existing, updated, warnings, failed: [{ fileName: 'Import', reason: 'le lecteur n’est pas encore prêt, réessaie' }] };
     for (const item of items) {
+      // Plusieurs fichiers à la suite : l'écran reste vivant entre deux.
+      await new Promise((next) => { setTimeout(next, 0); });
       const lower = item.fileName.toLowerCase();
       try {
         if (SONGSTERR_FILE_RE.test(lower)) {
           const text = new TextDecoder().decode(item.bytes);
           const candidates = parseSongsterrHar(text, item.fileName);
           for (const cand of candidates) {
-            warnings.push(...(cand.warnings ?? []));
+            warnings.push(...(cand.warnings ?? []).map((w) => `${cand.title} : ${w}`));
             const dup = findDuplicateSong(librarySongsRef.current, {
               title: cand.title,
               artist: cand.artist,
@@ -2308,7 +2513,17 @@ export default function App() {
               payload: cand.musicXml,
             });
             if (dup) {
-              existing.push(dup);
+              // Réimporter une chanson apporte ce que l'ancienne capture n'avait pas, sans toucher à ce que l'élève a réglé.
+              const fresh = refreshedSong(dup, cand);
+              if (fresh) {
+                await saveLibrarySong(fresh);
+                setLibrarySongs((prev) => {
+                  const next = prev.map((s) => (s.id === fresh.id ? fresh : s));
+                  librarySongsRef.current = next;
+                  return next;
+                });
+                updated.push(fresh);
+              } else existing.push(dup);
               continue;
             }
             const slug = `${cand.title}-${cand.artist}`.toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -2402,7 +2617,7 @@ export default function App() {
       }
     }
 
-    return { added, existing, warnings, failed };
+    return { added, existing, updated, warnings, failed };
   }
 
   async function handleImportFiles(files: File[]): Promise<ImportReport> {
@@ -2498,7 +2713,7 @@ export default function App() {
     const observer = new ResizeObserver(() => {
       if (host.clientWidth >= 120 && (pendingScoreRenderRef.current || needsVisibleRerenderRef.current)) {
         flushVisibleRender();
-      }
+      } else fitTwoLinesRef.current();
     });
     observer.observe(host);
 
@@ -2549,29 +2764,58 @@ export default function App() {
     setReview(null);
     setPath(null);
     setFree(null);
+    setFromSearch(null);
     if (view === 'tools') setTool(null);
-    if (view === 'library') setAdvancedLibrary(false);
     setActiveView(view);
     window.scrollTo({ top: 0 });
   };
 
-  function setVideoOpen(open: boolean) {
+  function setVideoOpen(open: boolean, withTab = false) {
+    const muted = open && !withTab;
     setShowYoutube(open);
-    setSynthMutedForYoutube(open);
+    setSynthMutedForYoutube(muted);
     const api = apiRef.current;
     if (!api) return;
-    api.masterVolume = open ? 0 : masterVolumeRef.current > 0.01 ? masterVolumeRef.current : lastNonZeroVolumeRef.current || 0.9;
+    api.masterVolume = muted ? 0 : masterVolumeRef.current > 0.01 ? masterVolumeRef.current : lastNonZeroVolumeRef.current || 0.9;
     if (!open) api.playbackSpeed = Math.max(0.25, Math.min(2, targetBpmRef.current / Math.max(1, baseTempoBpmRef.current)));
   }
 
-  const openSession = (id: string, from: 'home' | 'programme' = 'home') => {
+  /** Ce qu'on entend : la vidéo, les instruments de la partition, ou les deux. */
+  const soundSource: SoundSource = !showYoutube || youtubeReadyStatus.error ? 'tab' : synthMutedForYoutube ? 'video' : 'both';
+  const chooseSound = (source: SoundSource) => {
+    saveSoundSource(source);
+    ytInitialSnapDoneRef.current = false;
+    ytSmoothedErrRef.current = 0;
+    if (source !== 'video') {
+      try {
+        apiRef.current?.player?.output?.activate?.();
+      } catch {
+        // Pas pris en charge : le son partira à la lecture
+      }
+    }
+    // Après un échec, la vidéo repart de zéro.
+    if (source !== 'tab' && youtubeReadyStatus.error) {
+      setVideoOpen(false);
+      window.setTimeout(() => setVideoOpen(true, source === 'both'), 50);
+    } else setVideoOpen(source !== 'tab', source === 'both');
+  };
+  // Internet coupé : les instruments prennent le relais, sans arrêter la lecture.
+  useEffect(() => {
+    if (isOnline || !showYoutube) return;
+    setVideoOpen(false);
+    setNotice('Pas d’internet : tu entends maintenant les instruments.');
+  }, [isOnline, showYoutube]);
+
+  const openSession = (id: string, from: typeof sessionFrom = 'home', step?: number) => {
     setSessionFrom(from);
+    setStartStep(step);
     goTo('parcours');
     setSessionId(id);
   };
 
-  const openSong = (song: LibrarySong, range?: { startBar: number; endBar: number; label?: string }) => {
-    setSongBack(activeView === 'parcours' ? 'parcours' : activeView === 'tools' ? 'tools' : 'library');
+  const openSong = (song: LibrarySong, range?: { startBar: number; endBar: number; label?: string; /** Part de la vraie vitesse, avec les instruments seuls. */ percent?: number }) => {
+    pathBeforeSong.current = activeView === 'tools' ? path : null;
+    setSongBack(activeView === 'parcours' || activeView === 'tools' || activeView === 'search' ? activeView : 'library');
     setImportOpen(false);
     window.scrollTo({ top: 0 });
     void playLibrarySong(song, range);
@@ -2596,6 +2840,14 @@ export default function App() {
   const paths = useMemo(() => (course.dataset ? practicePaths(course.dataset) : []), [course.dataset]);
   const activePath = paths.find((p) => p.id === path?.id);
   const songsPath = paths.find((p) => p.id === 'morceaux');
+  /** « Technique, niveau 5 : Notes liées et étouffées ». */
+  const whereIs = (step: PathStep) => {
+    for (const p of paths) {
+      const i = p.niveaux.findIndex((n) => n.etapes.some((s) => s.id === step.id));
+      if (i >= 0) return p.id === 'morceaux' ? `Morceaux, ${p.niveaux[i].nom.toLowerCase()}` : `${p.nom}, niveau ${i + 1} : ${p.niveaux[i].nom}`;
+    }
+    return '';
+  };
   /** Ouvre un parcours ; `stepId` absent : la prochaine étape ; null : la liste. */
   const openPath = (id: PracticePath['id'], stepId?: string | null, from?: { id: PracticePath['id']; stepId: string }) => {
     const target = paths.find((p) => p.id === id);
@@ -2603,18 +2855,29 @@ export default function App() {
     goTo(id === 'morceaux' ? 'library' : 'tools');
     if (target) setPath({ id, stepId: stepId === null ? undefined : stepId ?? pathStatus(target, courseProgress, loadLastSteps()[id]).next.id, from });
   };
-  const playFree = (step: PathStep, index: number, slowerThan?: number) => {
+  const playFree = (step: PathStep, index: number, slowerThan?: number, back?: 'home' | 'session') => {
     const ex = step.exercices[index];
     const bpm = slowerThan ? slowerBpm(ex, slowerThan) : startingBpm(courseProgress, FREE_SESSION, ex);
-    setFree({ step, index, slowed: Boolean(slowerThan) });
+    setFree({ step, index, slowed: Boolean(slowerThan), back });
     window.scrollTo({ top: 0 });
     void handleOpenCourseExercise({
       weekNum: 0, sessionId: FREE_SESSION, exerciseKey: ex.id, exerciseName: `${step.nom} : ${ex.nom.charAt(0).toLowerCase()}${ex.nom.slice(1)}`,
       description: ex.description,
       paliers: ex.paliers.includes(bpm) ? ex.paliers : [...ex.paliers, bpm].sort((a, b) => a - b), activeBpm: bpm, alphaTex: ex.alphaTex,
+      once: Boolean(back) && /^m\d\d-/.test(ex.id),
     }, bpm);
   };
+  /** Rejoue un exercice ou un morceau, puis revient d'où l'on vient. */
+  const openReplay = (item: ReplayItem, back: 'home' | 'session' = 'home') => {
+    if (item.kind === 'review') return openReview(item.review);
+    const step = paths.flatMap(stepsOf).find((s) => s.id === item.stepId);
+    if (!step) return;
+    goTo('tools');
+    playFree(step, item.index, undefined, back);
+  };
   const leaveFree = () => {
+    if (free?.back === 'home') return goTo('home');
+    if (free?.back === 'session') return openSession(sessionId, sessionFrom, startStep);
     handleExitCourseExercise();
     setFree(null);
     window.scrollTo({ top: 0 });
@@ -2624,18 +2887,43 @@ export default function App() {
     const ex = free.step.exercices[free.index];
     const bpm = targetBpm;
     handleCourseProgressChange((prev) => setExerciseOutcome(prev, FREE_SESSION, ex.id, outcome, ex.nom, bpm));
-    if (outcome === 'difficile' && !free.slowed && slowerBpm(ex, bpm) < bpm) playFree(free.step, free.index, bpm);
+    if (outcome === 'difficile' && !free.slowed && slowerBpm(ex, bpm) < bpm) playFree(free.step, free.index, bpm, free.back);
     else leaveFree();
   };
 
   /** Retour d'un niveau dans un parcours : étape → liste (ou étape d'origine) → onglet. */
   const backFromPath = () => {
     if (path?.from) openPath(path.from.id, path.from.stepId);
+    else if (fromSearch) goTo('search');
     else if (path?.stepId) setPath({ id: path.id });
     else setPath(null);
     window.scrollTo({ top: 0 });
   };
-  const leaveSong = () => (songBack === 'parcours' ? openSession(sessionId, sessionFrom) : goTo(songBack));
+  const fingers = { on: fingerColors, toggle: handleToggleFingerColors };
+  const leaveSong = () => {
+    if (songBack === 'parcours') return openSession(sessionId, sessionFrom, startStep);
+    const before = songBack === 'tools' ? pathBeforeSong.current : null;
+    goTo(songBack);
+    if (before) setPath(before);
+  };
+
+  const changeTool = (next: ToolId | null) => {
+    if (!next && fromSearch) return goTo('search');
+    setTool(next);
+    window.scrollTo({ top: 0 });
+  };
+  /** Ouvre un résultat de la recherche. */
+  const openFound = (target: SearchTarget) => {
+    if (target.type === 'session') return openSession(target.id, 'search', target.step);
+    if (target.type === 'song') {
+      const song = librarySongs.find((s) => s.id === target.id);
+      return song && openSong(song);
+    }
+    if (target.type === 'path') openPath(target.id, target.step);
+    else if (target.type === 'tool') { goTo('tools'); setTool(target.id); }
+    else goTo(target.type === 'ideas' ? 'library' : 'programme');
+    setFromSearch({ ideas: target.type === 'ideas' ? target.month : undefined });
+  };
 
   /** Un seul retour pour le bouton du navigateur et le geste du téléphone. */
   const goBack = () => {
@@ -2647,10 +2935,15 @@ export default function App() {
     if (activeView === 'parcours') return goTo(sessionFrom);
     if (isExerciseMode) return handleExitCourseExercise();
     if (path) return backFromPath();
-    if (activeView === 'tools' && tool) return setTool(null);
-    if (activeView === 'library' && advancedLibrary) return setAdvancedLibrary(false);
+    if (activeView === 'tools' && tool) return changeTool(null);
+    if (fromSearch) return goTo('search');
     goTo('home');
   };
+  // Gallu s'arrête de jouer dès que la musique s'arrête, quelle qu'en soit la raison.
+  useEffect(() => {
+    if (!isPlaying) galluBus.playing = false;
+  }, [isPlaying]);
+
   const goBackRef = useRef(goBack);
   goBackRef.current = goBack;
   const atHome = activeView === 'home' && !settingsOpen && !importOpen;
@@ -2684,15 +2977,24 @@ export default function App() {
   );
 
   const playLabel = countingIn ? 'Annuler le décompte' : isPlaying ? 'Pause' : 'Jouer';
-  const playIcon = !soundFontReady || !playerReady || youtubeBlockingPlay
-    ? <Loader2 className="h-5 w-5 animate-spin" />
-    : isPlaying || countingIn ? <Pause className="h-5 w-5 fill-current" /> : <Play className="h-5 w-5 fill-current" />;
+  const playIcon = (
+    <IconSwap
+      show={!soundFontReady || !playerReady || youtubeBlockingPlay ? 'attente' : isPlaying || countingIn ? 'pause' : 'jouer'}
+      icons={{ attente: <Loader2 className="h-5 w-5 animate-spin" />, pause: <Pause className="h-5 w-5 fill-current" />, jouer: <Play className="h-5 w-5 fill-current" /> }}
+    />
+  );
   const playDisabled = !playerReady || !soundFontReady || youtubeBlockingPlay || tracks.length === 0;
   const inSession = activeView === 'parcours';
+  /** La semaine où en est l'élève ; le programme fini, la dernière. */
+  const courseWeek = useMemo(() => (course.dataset ? nextSession(course.dataset, courseProgress)?.week.semaine ?? 26 : 1), [course.dataset, courseProgress]);
   const showNav = !inSession && activeView !== 'practice' && !isExerciseMode;
   const fretboard = (
-    <Fretboard focusTrack={activeView === 'practice' ? focusTrack : null} focusRole={configs[focusTrackIndex]?.role} snapshot={snapshot} liveMatchStatus={liveMatchStatus} onPreviewMidi={handlePreviewMidi} />
+    <Fretboard focusTrack={activeView === 'practice' ? focusTrack : null} focusRole={activeView === 'practice' ? configs[focusTrackIndex]?.role : undefined} snapshot={activeView === 'practice' ? snapshot : { ...snapshot, beat: null, nextBeat: null }} liveMatchStatus={liveMatchStatus} onPreviewMidi={handlePreviewMidi} />
   );
+  /** « Jouer » amène la partition à l'écran, en entier : les consignes ont déjà été lues. */
+  const showScoreOnPlay = () => {
+    scoreSectionRef.current?.scrollIntoView({ block: window.innerWidth < 768 ? 'start' : 'nearest', behavior: 'smooth' });
+  };
   const NAV = [
     { view: 'home' as const, label: 'Aujourd’hui', icon: House },
     { view: 'tools' as const, label: 'S’entraîner', icon: Dumbbell },
@@ -2700,51 +3002,62 @@ export default function App() {
     { view: 'programme' as const, label: 'Programme', icon: CalendarDays },
   ];
 
-  const handleTrashSong = async (songId: string) => {
-              const target = librarySongsRef.current.find((s) => s.id === songId);
-              if (!target) return;
-              const trashed: LibrarySong = { ...target, deletedAt: Date.now() };
-              await saveLibrarySong(trashed);
-              setLibrarySongs((prev) => {
-                const next = prev.map((s) => (s.id === songId ? trashed : s));
-                librarySongsRef.current = next;
-                return next;
-              });
-              if (activeLibrarySongId === songId) {
-                setActiveLibrarySongId(null);
-              }
-              setNotice(`« ${target.title} » déplacé dans la corbeille.`);
-            };
-  const handleRestoreSong = async (songId: string) => {
-              const target = librarySongsRef.current.find((s) => s.id === songId);
-              if (!target) return;
-              const restored: LibrarySong = { ...target, deletedAt: undefined };
-              await saveLibrarySong(restored);
-              setLibrarySongs((prev) => {
-                const next = prev.map((s) => (s.id === songId ? restored : s));
-                librarySongsRef.current = next;
-                return next;
-              });
-              setNotice(`« ${target.title} » restauré dans la bibliothèque.`);
-            };
-  const handleEmptyTrash = async () => {
-              const ids = librarySongsRef.current.filter((s) => s.deletedAt).map((s) => s.id);
-              await deleteLibrarySongsBatch(ids);
-              setLibrarySongs((prev) => {
-                const next = prev.filter((s) => !s.deletedAt);
-                librarySongsRef.current = next;
-                return next;
-              });
-            };
+  const updateSongs = async (ids: string[], patch: Partial<LibrarySong>) => {
+    const changed = new Map(librarySongsRef.current.filter((s) => ids.includes(s.id)).map((s) => [s.id, { ...s, ...patch }]));
+    // La liste d'abord : deux touches rapides partent ainsi du dernier état.
+    const before = new Map(librarySongsRef.current.filter((s) => changed.has(s.id)).map((s) => [s.id, s]));
+    const put = (by: Map<string, LibrarySong>) => {
+      librarySongsRef.current = librarySongsRef.current.map((s) => by.get(s.id) ?? s);
+      setLibrarySongs(librarySongsRef.current);
+    };
+    put(changed);
+    try {
+      await saveLibraryBatch([], [...changed.values()]);
+    } catch {
+      put(before);
+      setError('Le changement n’a pas pu être enregistré dans ce navigateur.');
+    }
+  };
+  const deleteSongs = async (ids: string[]) => {
+    try {
+      await deleteLibrarySongsBatch(ids);
+      librarySongsRef.current = librarySongsRef.current.filter((s) => !ids.includes(s.id));
+      setLibrarySongs(librarySongsRef.current);
+    } catch {
+      setError('La suppression n’a pas pu se faire. Réessaie.');
+    }
+  };
+  const createFolder = async (name: string) => {
+    const folder: LibraryFolder = { id: `folder-${Date.now()}`, name, createdAt: Date.now() };
+    try {
+      await saveLibraryFolder(folder);
+      setFolders((prev) => [...prev, folder]);
+    } catch {
+      setError('Le dossier n’a pas pu être créé dans ce navigateur.');
+    }
+  };
+  const removeFolder = async (id: string) => {
+    try {
+      await deleteLibraryFolder(id);
+    } catch {
+      setError('Le dossier n’a pas pu être supprimé. Réessaie.');
+      return;
+    }
+    // Une chanson de la corbeille peut encore y être rangée : elle retrouvera un dossier existant.
+    const left = folders.filter((f) => f.id !== id);
+    const orphans = librarySongsRef.current.filter((s) => s.folderId === id).map((s) => s.id);
+    if (left[0] && orphans.length > 0) await updateSongs(orphans, { folderId: left[0].id });
+    setFolders((prev) => prev.filter((f) => f.id !== id));
+  };
 
   return (
-    <div className={`min-h-screen bg-bg text-ink ${activeView === 'practice' ? 'pb-28' : inSession || free || review ? 'pb-24' : 'pb-24 md:pb-8'}`}>
+    <div className={`min-h-screen bg-bg text-ink ${activeView === 'practice' ? 'pb-[5.75rem]' : inSession || free || review ? 'pb-24' : 'pb-24 md:pb-8'}`}>
       {showNav && (
         <header className="border-b border-line bg-surface">
-          <div className="mx-auto flex min-h-16 max-w-[1120px] items-center justify-between gap-6 px-4 sm:px-6">
+          <div className="mx-auto flex min-h-16 max-w-bar items-center justify-between gap-6 px-4 sm:px-6">
             <button type="button" onClick={() => goTo('home')} className="flex min-h-11 items-center gap-2.5">
-              <img src={galluMascot} alt="" className="h-9 w-9 rounded-lg object-cover object-[58%_22%]" />
-              <span className="font-['Outfit'] text-[18px] font-bold text-white">Bass Cours</span>
+              <img src={galluHead} alt="" className="h-10 w-10" />
+              <span className="font-['Outfit'] text-lead font-bold text-white">Bass Cours</span>
             </button>
             <nav aria-label="Navigation principale" className="hidden gap-1 md:flex">
               {NAV.map((n) => (
@@ -2753,6 +3066,9 @@ export default function App() {
                 </button>
               ))}
             </nav>
+            <button type="button" onClick={() => goTo('search')} aria-current={activeView === 'search' ? 'page' : undefined} className={`-mr-2 inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-base font-medium ${activeView === 'search' ? 'bg-raised text-white' : 'text-muted hover:text-white'}`}>
+              <Search className="h-5 w-5" /> Chercher
+            </button>
           </div>
         </header>
       )}
@@ -2767,6 +3083,16 @@ export default function App() {
         </nav>
       )}
 
+      {progressRescue && (
+        <div role="alert" className="fixed inset-x-4 top-20 z-50 mx-auto flex max-w-[640px] flex-wrap items-center gap-3 rounded-xl bg-raised px-5 py-3 text-base text-ink shadow-lg">
+          <span className="min-w-0 flex-1">
+            {progressRescue === 'copie'
+              ? 'Ta progression était abîmée. Je l’ai remplacée par la dernière copie de secours : vérifie ta dernière séance.'
+              : 'Ta progression était abîmée et ne peut plus être lue. L’original est conservé dans ce navigateur. Si tu as une copie, reprends-la dans « Programme ».'}
+          </span>
+          <button type="button" className="btn btn-secondary" onClick={() => setProgressRescue(null)}>J’ai compris</button>
+        </div>
+      )}
       {(error || notice) && (
         <p role={error ? 'alert' : 'status'} className={`fixed inset-x-4 top-20 z-50 mx-auto flex max-w-[640px] items-center gap-3 rounded-xl bg-raised px-4 py-3 text-base shadow-lg ${error ? 'text-danger' : 'text-ink'}`}>
           <span className="flex-1">{error || notice}</span>
@@ -2774,15 +3100,18 @@ export default function App() {
         </p>
       )}
 
-      <main className="mx-auto max-w-[1168px] px-4 sm:px-6">
-        {!course.dataset && (activeView === 'home' || activeView === 'programme' || inSession) && (
+      <main className={`mx-auto px-4 sm:px-6 ${activeView === 'practice' ? 'max-w-[1500px]' : 'max-w-bar'}`}>
+        {!course.dataset && (activeView === 'home' || activeView === 'programme' || activeView === 'search' || inSession) && (
           <div className="pt-16 text-center text-base text-muted">
             {course.error || 'Chargement du programme…'}
             {course.error && <button type="button" className="btn btn-primary mx-auto mt-4" onClick={course.retry}>Réessayer</button>}
           </div>
         )}
         {activeView === 'home' && course.dataset && (
-          <TodayScreen dataset={course.dataset} progress={courseProgress} onStart={(id) => openSession(id)} onReview={openReview} onStarter={() => { goTo('tools'); setTool('depart'); }} onPractice={(id) => openPath(id)} />
+          <TodayScreen songs={librarySongs} dataset={course.dataset} progress={courseProgress} onStart={(id) => openSession(id)} onReplay={openReplay} onProgramme={() => goTo('programme')} onStarter={() => { goTo('tools'); setTool('depart'); }} onPractice={(id) => openPath(id)} />
+        )}
+        {activeView === 'search' && course.dataset && (
+          <SearchScreen dataset={course.dataset} songs={librarySongs} query={query} onQuery={setQuery} onOpen={openFound} onBack={() => goTo('home')} />
         )}
         {activeView === 'programme' && course.dataset && (
           <ProgrammeScreen dataset={course.dataset} progress={courseProgress} lastSessionId={sessionFrom === 'programme' ? sessionId : ''} onOpenSession={(id) => openSession(id, 'programme')} />
@@ -2792,6 +3121,8 @@ export default function App() {
             key={sessionId}
             dataset={course.dataset}
             sessionId={sessionId}
+            startStep={startStep}
+            fingers={fingers}
             progress={courseProgress}
             onProgressChange={handleCourseProgressChange}
             songs={librarySongs}
@@ -2802,13 +3133,16 @@ export default function App() {
             onImport={() => setImportOpen(true)}
             onQuit={() => goTo(sessionFrom)}
             onOpenSession={(id) => openSession(id, sessionFrom)}
+            onPractice={(id) => openPath(id)}
+            onReplay={(item) => openReplay(item, 'session')}
           />
         )}
         {(activeView === 'tools' || activeView === 'library') && !isExerciseMode && !review && activePath && (
           <PathScreen
             key={activePath.id}
-            path={activePath} stepId={path?.stepId} progress={courseProgress}
-            backLabel={path?.from ? paths.flatMap(stepsOf).find((x) => x.id === path.from!.stepId)?.nom ?? 'Retour' : path?.stepId ? activePath.id === 'morceaux' ? 'Les 26 morceaux' : activePath.nom : activePath.id === 'morceaux' ? 'Morceaux' : 'S’entraîner'}
+            onImport={() => setImportOpen(true)} songs={librarySongs} onPlaySong={openSong}
+            path={activePath} stepId={path?.stepId} progress={courseProgress} onHome={() => goTo(activePath.id === 'morceaux' ? 'library' : 'tools')}
+            backLabel={path?.from ? paths.flatMap(stepsOf).find((x) => x.id === path.from!.stepId)?.nom ?? 'Retour' : fromSearch ? 'Recherche' : path?.stepId ? activePath.id === 'morceaux' ? 'Les 26 morceaux' : activePath.nom : activePath.id === 'morceaux' ? 'Morceaux' : 'S’entraîner'}
             onOpenStep={(stepId) => { setPath({ id: activePath.id, stepId }); window.scrollTo({ top: 0 }); }}
             onOpenSong={(week) => openPath('morceaux', `m${String(week).padStart(2, '0')}`, path?.stepId ? { id: activePath.id, stepId: path.stepId } : undefined)}
             onPlay={(step, index) => playFree(step, index)}
@@ -2818,16 +3152,18 @@ export default function App() {
         {activeView === 'tools' && !isExerciseMode && !review && !activePath && (
           <ToolsScreen
             tool={tool}
-            onChangeTool={(next) => { setTool(next); window.scrollTo({ top: 0 }); }}
+            onChangeTool={changeTool}
+            backLabel={fromSearch ? 'Recherche' : 'S’entraîner'}
+            onHome={() => { goTo('tools'); setToolsOpen(true); }}
             onLaunch={(ctx, bpm) => void handleOpenCourseExercise(ctx, bpm)}
             paths={paths.filter((p) => p.id !== 'morceaux')}
             toolsOpen={toolsOpen}
             onToolsOpen={setToolsOpen}
             progress={courseProgress}
+            onProgressChange={handleCourseProgressChange}
             onOpenPath={(id) => openPath(id, null)}
             neck={fretboard}
             onStarterDone={() => goTo('home')}
-            bonus={course.dataset?.bonus}
             composer={{
               currentSongTitle: scoreRef.current?.title || scoreTitle,
               currentSongTotalBars: scoreRef.current?.masterBars?.length ?? 0,
@@ -2836,147 +3172,71 @@ export default function App() {
           />
         )}
         {(activeView === 'tools' || activeView === 'library') && isExerciseMode && activeExercise && free && (
-          <FreePlayer title={activeExercise.exerciseName} text={activeExercise.description} criterion={free.step.critere} slowedTo={free.slowed ? activeExercise.activeBpm : null} onRate={rateFree} onBack={leaveFree} />
+          <FreePlayer title={activeExercise.exerciseName} where={whereIs(free.step)} text={activeExercise.description} step={free.step} index={free.index} fingers={fingers} explainSigns={Object.keys(courseProgress.sessions[FREE_SESSION]?.declared.exerciseReviews ?? {}).length < 5} slowedTo={free.slowed ? activeExercise.activeBpm : null} onRate={rateFree} onBack={leaveFree} />
         )}
         {activeView === 'tools' && isExerciseMode && activeExercise && !free && (
-          <div className="mx-auto max-w-[1120px] pb-4 pt-3">
+          <div className="mx-auto max-w-wide pb-4 pt-3">
             <button type="button" className="btn btn-quiet -ml-2" onClick={() => (review ? goTo('home') : handleExitCourseExercise())}>
               <ArrowLeft className="h-5 w-5" /> {review ? 'Aujourd’hui' : 'Retour'}
             </button>
-            <h1 className="text-[24px] font-bold text-white">{activeExercise.exerciseName}</h1>
-            <p className="mt-1 max-w-[760px] text-base leading-relaxed text-ink">{activeExercise.description}</p>
+            {review && <p className="text-sm text-muted">Programme, semaine {Number(review.sessionId.slice(1, 3))}, jour {review.sessionId.slice(-1)}</p>}
+            <h1 className="text-section sm:text-title font-bold text-white">{activeExercise.exerciseName}</h1>
+            <p className="mt-1 max-w-read text-base leading-relaxed text-ink">{activeExercise.description}</p>
+            <FingerBar alphaTex={activeExercise.alphaTex} choice={fingers} />
             {review && (
               <footer className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface">
-                <div className="mx-auto flex min-h-[72px] max-w-[1120px] items-center justify-end px-4 sm:px-6"><RatingBar onRate={rateReview} /></div>
+                <div className="mx-auto flex min-h-[72px] max-w-bar items-center justify-end px-4 sm:px-6"><RatingBar onRate={rateReview} /></div>
               </footer>
             )}
           </div>
         )}
-        {activeView === 'library' && !advancedLibrary && !activePath && !isExerciseMode && (
+        {activeView === 'library' && !activePath && !isExerciseMode && (
           <SongsScreen
             builtIn={songsPath && { title: pathStatus(songsPath, courseProgress, loadLastSteps().morceaux).next.nom, total: 26 }}
             onOpenBuiltIn={(list) => openPath('morceaux', list ? null : undefined)}
             songs={librarySongs}
             onPlay={(song) => openSong(song)}
             onImport={() => setImportOpen(true)}
-            onTrash={(id) => void handleTrashSong(id)}
-            onRestore={(id) => void handleRestoreSong(id)}
-            onEmptyTrash={() => void handleEmptyTrash()}
-            onAdvanced={() => setAdvancedLibrary(true)}
-          />
-        )}
-        {activeView === 'library' && advancedLibrary && (
-          <div className="readable pt-3">
-            <button type="button" className="btn btn-quiet -ml-2 mb-2" onClick={() => setAdvancedLibrary(false)}><ArrowLeft className="h-5 w-5" /> Morceaux</button>
-          <LibraryBrowserView
             folders={folders}
-            songs={librarySongs}
-            activeLibrarySongId={activeLibrarySongId}
-            onPlaySong={(song) => openSong(song)}
-            onCreateFolder={async (name) => {
-              const folder: LibraryFolder = {
-                id: `folder-${Date.now()}`,
-                name,
-                createdAt: Date.now(),
-              };
-              await saveLibraryFolder(folder);
-              setFolders((prev) => [...prev, folder]);
+            dataset={course.dataset}
+            week={courseWeek}
+            onUpdate={(id, patch) => void updateSongs([id], patch)}
+            onTrash={(ids) => {
+              if (activeLibrarySongId && ids.includes(activeLibrarySongId)) setActiveLibrarySongId(null);
+              void updateSongs(ids, { deletedAt: Date.now() });
             }}
-            onDeleteFolder={async (folderId) => {
-              await deleteLibraryFolder(folderId);
-              setFolders((prev) => prev.filter((f) => f.id !== folderId));
-            }}
-            onToggleFavorite={async (songId) => {
-              const target = librarySongs.find((s) => s.id === songId);
-              if (!target) return;
-              const updated: LibrarySong = { ...target, favorite: !target.favorite };
-              await saveLibrarySong(updated);
-              setLibrarySongs((prev) => prev.map((s) => (s.id === songId ? updated : s)));
-            }}
-            onUpdateSongMeta={async (songId, patch) => {
-              const target = librarySongs.find((s) => s.id === songId);
-              if (!target) return;
-              const updated: LibrarySong = { ...target, ...patch };
-              await saveLibrarySong(updated);
-              setLibrarySongs((prev) => prev.map((s) => (s.id === songId ? updated : s)));
-            }}
-            onDeleteSong={handleTrashSong}
-            onRestoreSong={handleRestoreSong}
-            onPermanentDeleteSong={async (songId) => {
-              await deleteLibrarySong(songId);
-              setLibrarySongs((prev) => {
-                const next = prev.filter((s) => s.id !== songId);
-                librarySongsRef.current = next;
-                return next;
-              });
-            }}
-            onDeleteAllSongs={async () => {
-              apiRef.current?.stop();
-              await deleteLibrarySongsBatch(librarySongsRef.current.map((s) => s.id));
-              // Restart clean: player, video and lyrics may still hold a deleted song
-              window.location.reload();
-            }}
-            onEmptyTrash={handleEmptyTrash}
-            onImportBackupJson={async (rawText) => {
-              const backup = parseLibraryBackupJson(rawText);
-              const existingFolderIds = new Set(folders.map((f) => f.id));
-              const newFolders = backup.folders.filter((f) => !existingFolderIds.has(f.id));
-
-              const currentSongs = [...librarySongsRef.current];
-              const newSongs: LibrarySong[] = [];
-              for (const s of backup.songs) {
-                if (currentSongs.some((ex) => ex.id === s.id)) continue;
-                const dup = findDuplicateSong(currentSongs, {
-                  title: s.title,
-                  artist: s.artist,
-                  songsterrSongId: s.songsterrSongId,
-                  payload: s.payload,
-                });
-                if (dup) continue;
-                newSongs.push(s);
-                currentSongs.push(s);
-              }
-
-              await saveLibraryBatch(newFolders, newSongs);
-              if (newFolders.length > 0) {
-                setFolders((prev) => [...prev, ...newFolders].sort((a, b) => a.createdAt - b.createdAt));
-              }
-              if (newSongs.length > 0) {
-                setLibrarySongs((prev) => {
-                  const next = [...newSongs, ...prev].sort((a, b) => b.createdAt - a.createdAt);
-                  librarySongsRef.current = next;
-                  return next;
-                });
-              }
-              setNotice(
-                `Sauvegarde restaurée : ${newFolders.length} nouveau(x) dossier(s), ${newSongs.length} nouveau(x) morceau(x).`
-              );
-            }}
-            batchReport={null}
-            onDismissBatchReport={() => undefined}
+            onRestore={(ids) => void updateSongs(ids, { deletedAt: undefined })}
+            onDelete={(ids) => void deleteSongs(ids)}
+            onCreateFolder={(name) => void createFolder(name)}
+            onDeleteFolder={(id) => void removeFolder(id)}
+            showIdeas={fromSearch?.ideas}
           />
-          </div>
         )}
 
         {/* Surface de partition unique : toujours montée, seulement cachée (alphaTab n'est créé qu'une fois). */}
-        <div className={showScoreSurface ? 'mx-auto max-w-[1120px] space-y-4' : 'hidden'}>
+        <div className={!showScoreSurface ? 'hidden' : activeView === 'practice' ? 'flex min-h-[calc(100dvh-5.75rem)] flex-col gap-2 pb-2' : 'mx-auto max-w-wide space-y-4'}>
           {activeView === 'practice' && (
             <>
-              <div className="pt-3">
+              <div className="flex flex-wrap items-center gap-2 pt-2">
                 <button type="button" className="btn btn-quiet -ml-2" onClick={leaveSong}>
-                  <ArrowLeft className="h-5 w-5" /> {songBack === 'parcours' ? 'Revenir à ma séance' : songBack === 'tools' ? 'S’entraîner' : 'Morceaux'}
+                  <ArrowLeft className="h-5 w-5" /> {songBack === 'parcours' ? 'Revenir à ma séance' : songBack === 'tools' ? (pathBeforeSong.current ? 'Mon exercice' : 'S’entraîner') : songBack === 'search' ? 'Recherche' : 'Morceaux'}
                 </button>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h1 className="min-w-0 text-[24px] font-bold text-white">{scoreTitle}</h1>
-                  <div className="flex gap-2">
-                    {youtubeVideos.length > 0 && (
-                      <button type="button" className="btn btn-secondary" aria-pressed={showYoutube} onClick={() => setVideoOpen(!showYoutube)}><Youtube className="h-5 w-5" /> Vidéo</button>
-                    )}
-                    <button type="button" className="btn btn-secondary" aria-pressed={showFretboard} onClick={() => setShowFretboard((v) => !v)}>Manche</button>
+                <h1 className="min-w-0 flex-1 truncate text-section font-bold text-white">{scoreTitle}</h1>
+                {youtubeVideos.length > 0 && (
+                  <div role="group" aria-label="Ce que tu entends" className="order-1 flex w-full sm:order-none rounded-lg bg-surface sm:w-auto">
+                    {([['video', 'Vidéo'], ['tab', 'Instruments'], ['both', 'Les deux']] as const).map(([source, label]) => (
+                      <button key={source} type="button" aria-pressed={soundSource === source} disabled={source !== 'tab' && !isOnline} title={source !== 'tab' && !isOnline ? 'Il faut internet' : undefined} onClick={() => chooseSound(source)} className={`min-h-11 flex-1 whitespace-nowrap rounded-lg px-3 text-base disabled:opacity-40 ${soundSource === source ? 'bg-raised font-semibold text-white ring-1 ring-accent-ink' : 'text-muted hover:text-white'}`}>{label}</button>
+                    ))}
                   </div>
-                </div>
+                )}
+                {soundSource === 'both' && (
+                  <label className="order-2 flex min-h-11 items-center gap-2 text-sm text-muted sm:order-none">Son de la tablature
+                    <input type="range" min={0.05} max={1} step={0.05} value={masterVolume} onChange={(e) => handleMasterVolumeChange(Number(e.target.value))} className="w-24 accent-accent-ink" />
+                  </label>
+                )}
+                <button type="button" className="btn btn-secondary" aria-pressed={showFretboard} onClick={toggleFretboard}>Manche</button>
               </div>
-                <div className="readable">
+                <div className="empty:hidden">
                 <YouTubeSyncPanel
                   open={showYoutube}
                   isOnline={isOnline}
@@ -3011,7 +3271,6 @@ export default function App() {
                   playCommandSeq={ytPlayCommandSeq}
                   isTabPlaying={isPlaying}
                   playbackSpeed={targetBpm / Math.max(1, baseTempoBpm)}
-                  synthMutedForYoutube={synthMutedForYoutube}
                   onSelectVideo={(videoId) => {
                     ytInitialSnapDoneRef.current = false;
                     ytSmoothedErrRef.current = 0;
@@ -3090,27 +3349,7 @@ export default function App() {
                     setYoutubeOffsetSec(typeof savedOffset === 'number' ? savedOffset : 0);
                     setNotice(reason);
                   }}
-                  onToggleMuteSynth={() => {
-                    const nextMuted = !synthMutedForYoutube;
-                    setSynthMutedForYoutube(nextMuted);
-                    if (apiRef.current) {
-                      if (!nextMuted) {
-                        try {
-                          apiRef.current.player?.output?.activate?.();
-                        } catch {
-                          // Ignore if unsupported
-                        }
-                        const restore =
-                          masterVolumeRef.current > 0.01
-                            ? masterVolumeRef.current
-                            : lastNonZeroVolumeRef.current || 0.9;
-                        apiRef.current.masterVolume = restore;
-                      } else {
-                        apiRef.current.masterVolume = 0;
-                      }
-                    }
-                  }}
-                  onClose={() => setVideoOpen(false)}
+                  onClose={() => chooseSound('tab')}
                 />
                 </div>
             </>
@@ -3119,18 +3358,20 @@ export default function App() {
             <BassTunerStrip open={showTuner} expectedNote={snapshot.beat && !snapshot.beat.isRest ? snapshot.beat.notes[0] ?? null : null} isRest={Boolean(snapshot.beat?.isRest)} onClose={() => setShowTuner(false)} onLiveMatchChange={handleLiveMatchChange} />
           )}
 
-          <section aria-label="Partition" className="overflow-hidden rounded-[14px] bg-surface">
+          <section ref={scoreSectionRef} aria-label="Partition" className={`overflow-hidden rounded-card bg-surface ${activeView === 'practice' ? 'flex min-h-[400px] shrink-0 grow basis-[0px] flex-col' : `scroll-mb-[84px] ${inSession ? 'scroll-mt-[112px] sm:scroll-mt-[104px]' : 'scroll-mt-2'}`}`}>
             {isExerciseMode && activeExercise && (
-              <div className="flex flex-wrap items-center gap-2 px-4 py-3">
-                <button type="button" className="btn btn-primary min-w-32" onClick={handleTogglePlayPause} disabled={playDisabled}>{playIcon} {playLabel}</button>
-                <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Vitesse en battements par minute">
-                  <span className="mx-1 text-base text-muted">Vitesse</span>
+              <div className="flex flex-wrap items-center gap-x-1 gap-y-1 px-2 py-2 sm:gap-x-2 sm:px-4 sm:py-3">
+                <button type="button" className="btn btn-primary px-3 sm:min-w-32 sm:px-[18px]" onClick={() => { if (!isPlaying) showScoreOnPlay(); handleTogglePlayPause(); }} disabled={playDisabled}>{playIcon} {playLabel}</button>
+                <div className="order-last flex w-full flex-wrap items-center gap-1 sm:order-none sm:w-auto" role="group" aria-label="Vitesse en battements par minute">
+                  <span className="mx-1 text-sm text-muted sm:text-base">Vitesse</span>
                   {activeExercise.paliers.map((bpm) => (
                     <button key={bpm} type="button" aria-pressed={targetBpm === bpm} onClick={() => handleTargetBpmChange(bpm)} className={`min-h-11 min-w-12 rounded-lg px-2 text-base tabular-nums ${targetBpm === bpm ? 'bg-raised font-semibold text-white ring-1 ring-accent-ink' : 'text-muted hover:text-white'}`}>{bpm}</button>
                   ))}
                 </div>
-                <button type="button" className="btn btn-secondary" aria-pressed={metronomeOn} onClick={handleToggleMetronome}>Métronome</button>
-                <button type="button" className="btn btn-quiet ml-auto" onClick={() => setSettingsOpen(true)} aria-label="Réglages"><SlidersHorizontal className="h-5 w-5" /></button>
+                <button type="button" className="btn btn-secondary px-3 sm:px-[18px]" aria-pressed={metronomeOn} onClick={handleToggleMetronome}>Métronome</button>
+                <button type="button" className="btn btn-quiet min-w-11 px-2" aria-label={scoreHidden ? 'Montrer la tablature' : 'Cacher la tablature'} onClick={toggleScoreHidden}>{scoreHidden ? <Eye className="h-5 w-5" /> : <EyeOff className="h-5 w-5" />}<span className="hidden md:inline">{scoreHidden ? 'Montrer' : 'Cacher'}</span></button>
+                {!activeExercise.staffOnly && !scoreHidden && <button type="button" className="btn btn-quiet min-w-11 px-2" aria-pressed={scoreStaffMode === 'both'} onClick={handleToggleScoreStaffMode}><Music2 className="h-5 w-5" /> Partition</button>}
+                <button type="button" className="btn btn-quiet ml-auto min-w-11" onClick={() => setSettingsOpen(true)} aria-label="Réglages"><SlidersHorizontal className="h-5 w-5" /></button>
               </div>
             )}
 
@@ -3145,9 +3386,7 @@ export default function App() {
                     onSeekToTick={(tick) => {
                       const api = apiRef.current;
                       if (!api) return;
-                      lastManualSeekAtRef.current = performance.now();
-                      prevLoopTickRef.current = null;
-                      lastMetronomeSlotRef.current = null;
+                      noteUserSeek();
                       lastLiveTickRef.current = tick;
                       setCurrentTick(tick);
                       api.tickPosition = tick;
@@ -3155,10 +3394,10 @@ export default function App() {
                   />
                 )}
 
-            <div className="relative">
+            <div className={activeView === 'practice' ? 'relative min-h-0 shrink grow basis-[0px]' : 'relative'}>
               <div
                 ref={scoreHostRef}
-                className={`relative isolate z-0 overflow-auto p-3 ${scoreTheme === 'dark' ? 'bg-[#18181b] text-[#f0f0f4]' : 'bg-[#faf9fc] text-[#14111b]'} ${isExerciseMode ? 'h-[calc(100dvh-24rem)] min-h-[300px]' : showFretboard ? 'h-[calc(100dvh-46rem)] min-h-[250px]' : 'h-[calc(100dvh-24rem)] min-h-[300px]'}`}
+                className={`demi-trait isolate z-0 overflow-auto p-1 sm:p-3 ${scoreTheme === 'dark' ? 'bg-[#18181b] text-[#f0f0f4]' : 'bg-[#faf9fc] text-[#14111b]'} ${isExerciseMode ? `relative min-h-[230px] ${inSession ? 'max-h-[calc(100dvh-21rem)] sm:max-h-[calc(100dvh-16rem)]' : 'max-h-[calc(100dvh-15.5rem)] sm:max-h-[calc(100dvh-14.5rem)]'}` : 'absolute inset-0'}`}
               >
                   <div className="relative">
                     <div ref={alphaTabHostRef} className="at-wrap" data-score-theme={scoreTheme} />
@@ -3176,9 +3415,7 @@ export default function App() {
                             scoreRef.current,
                             scoreTick
                           );
-                          lastManualSeekAtRef.current = performance.now();
-                          prevLoopTickRef.current = null;
-                          lastMetronomeSlotRef.current = null;
+                          noteUserSeek();
                           lastLiveTickRef.current = midiTick;
                           setCurrentTick(midiTick);
                           api.tickPosition = midiTick;
@@ -3187,9 +3424,15 @@ export default function App() {
                     )}
                   </div>
               </div>
+              {isExerciseMode && scoreHidden && !activeExercise?.staffOnly && !countingIn && (
+                <div className="absolute inset-0 z-10 flex flex-col items-center gap-3 bg-bg px-6 pt-6 text-center sm:pt-16">
+                  <p className="max-w-[420px] text-lead leading-relaxed text-white">{activeExercise?.once ? 'Écoute sans regarder. Vérifie seulement après avoir répondu.' : 'Joue d’abord sans regarder. Vérifie seulement après avoir essayé.'}</p>
+                  <button type="button" className="btn btn-secondary" onClick={() => setScoreHidden(false)}><Eye className="h-5 w-5" /> Vérifier</button>
+                </div>
+              )}
               {loadingSongLabel && (
                 <p role="status" className="absolute inset-0 z-30 flex items-center justify-center gap-2 bg-surface text-base text-white">
-                  <Loader2 className="h-5 w-5 animate-spin" /> Ouverture de {loadingSongLabel}…
+                  <Loader2 className="h-5 w-5 animate-spin" /> <span className="shimmer">Ouverture de {loadingSongLabel}…</span>
                 </p>
               )}
               {countingIn && (
@@ -3200,7 +3443,7 @@ export default function App() {
               )}
             </div>
           </section>
-          {activeView === 'practice' && showFretboard && fretboard}
+          {activeView === 'practice' && showFretboard && <div className="shrink-0">{fretboard}</div>}
           {showMixer && (
                 <TrackMixerPanel
                   tracks={tracks}
@@ -3226,9 +3469,9 @@ export default function App() {
             type="range" min={0} max={1000} aria-label="Position dans le morceau"
             value={snapshot.endMs > 0 ? Math.round((snapshot.currentMs / snapshot.endMs) * 1000) : 0}
             onChange={(e) => handleSeekByRatio(Number(e.target.value) / 1000)}
-            className="block h-3 w-full cursor-pointer accent-accent-ink"
+            className="relative z-10 -my-2.5 block h-8 w-full cursor-pointer accent-accent-ink"
           />
-          <div className="mx-auto flex min-h-[72px] max-w-[1120px] items-center gap-1 px-3 sm:gap-2 sm:px-6">
+          <div className="mx-auto flex min-h-[72px] max-w-bar items-center gap-1 px-3 sm:gap-2 sm:px-6">
             <button type="button" className="btn btn-quiet px-2" onClick={handleJumpToStart} disabled={!playerReady || tracks.length === 0} aria-label="Revenir au début"><SkipBack className="h-5 w-5" /></button>
             <button type="button" className="btn btn-primary min-w-14 px-4 sm:min-w-32" onClick={handleTogglePlayPause} disabled={playDisabled} aria-label={playLabel}>{playIcon}<span className="hidden sm:inline">{playLabel}</span></button>
             <span className="hidden text-sm tabular-nums text-muted lg:inline">Mesure {snapshot.barIndex + 1} sur {snapshot.totalBars}</span>
@@ -3268,6 +3511,7 @@ export default function App() {
             <SettingsSwitch label="Afficher la portée (clé de fa)" checked={scoreStaffMode !== 'tab'} onChange={handleToggleScoreStaffMode} />
             <SettingsSwitch label="Afficher le rythme sous la tablature" checked={showTabRhythm} onChange={handleToggleTabRhythm} />
             {hasLyrics && <SettingsSwitch label="Paroles" checked={showLyrics} onChange={handleToggleLyrics} />}
+            {isExerciseMode && <SettingsSwitch label="Doigts en couleur" checked={fingerColors} onChange={handleToggleFingerColors} />}
             <SettingsSwitch label="Fond clair" checked={scoreTheme !== 'dark'} onChange={handleToggleScoreTheme} />
             <SettingsSelect label="Taille" value={scoreZoom} options={[{ value: 0.85, label: 'Petite' }, { value: 1, label: 'Normale' }, { value: 1.25, label: 'Grande' }]} onChange={handleScoreZoomChange} />
             <SettingsSelect label="Mesures par ligne" value={measureSpacingMode} options={[{ value: 'wide', label: '2' }, { value: 'normal', label: '4' }, { value: 'auto', label: 'Automatique' }]} onChange={handleMeasureSpacingChange} />
@@ -3302,7 +3546,7 @@ export default function App() {
       )}
 
       {importOpen && (
-        <ImportDialog fromSession={inSession} onImport={handleImportFiles} onPlay={(song) => openSong(song)} onClose={() => setImportOpen(false)} />
+        <ImportDialog fromSession={inSession} dataset={course.dataset} week={inSession && sessionId ? Number(sessionId.slice(1, 3)) || courseWeek : courseWeek} onImport={handleImportFiles} onPlay={(song) => openSong(song)} onClose={() => setImportOpen(false)} />
       )}
     </div>
   );

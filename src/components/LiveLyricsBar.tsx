@@ -129,8 +129,8 @@ export function LiveLyricsBar({
   const activeBarWait = state.isIntroWait || currentTick + 260 < activePhrase.startTick;
   const stepBar = Math.max(960, Math.round(barDurationTicks || 3840));
   const btnCls = darkScore
-    ? 'rounded border border-[#343440] bg-[#1e1e26] px-1.5 py-0.5 text-[10px] font-medium text-[#d4d4e0] transition-colors hover:border-emerald-400/60 hover:text-white'
-    : 'rounded border border-[#d6cfe4] bg-white px-1.5 py-0.5 text-[10px] font-medium text-[#39314c] transition-colors hover:border-emerald-600 hover:text-emerald-800';
+    ? 'btn btn-secondary px-3'
+    : 'btn border border-[#78708d] bg-white px-3 text-[#39314c] hover:text-emerald-800';
 
   return (
     <div
@@ -154,89 +154,16 @@ export function LiveLyricsBar({
 
       {/* Discreet per-song lyric timing nudge (top-right edge) */}
       {onChangeOffsetTicks && (
-        <div className="absolute right-2.5 top-2 z-10 flex items-center gap-1">
-          {calibrateOpen && (
-            <div
-              className={`flex items-center gap-1 rounded-md border px-1.5 py-1 shadow-sm ${
-                darkScore
-                  ? 'border-[#343440] bg-[#18181f]/95'
-                  : 'border-[#d6cfe4] bg-white/95'
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => onChangeOffsetTicks(offsetTicks - stepBar)}
-                className={btnCls}
-                title="Avancer les paroles d’une mesure"
-              >
-                −1 mes
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeOffsetTicks(offsetTicks - 480)}
-                className={btnCls}
-                title="Avancer les paroles d’une croche (½ temps)"
-              >
-                −½ t
-              </button>
-              <span
-                className={`min-w-[44px] text-center font-mono text-[10px] font-semibold tabular-nums ${
-                  offsetTicks !== 0
-                    ? darkScore
-                      ? 'text-emerald-300'
-                      : 'text-emerald-700'
-                    : darkScore
-                    ? 'text-[#9090a2]'
-                    : 'text-[#6c6482]'
-                }`}
-              >
-                {formatOffsetLabel(offsetTicks, stepBar)}
-              </span>
-              <button
-                type="button"
-                onClick={() => onChangeOffsetTicks(offsetTicks + 480)}
-                className={btnCls}
-                title="Retarder les paroles d’une croche (½ temps)"
-              >
-                +½ t
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeOffsetTicks(offsetTicks + stepBar)}
-                className={btnCls}
-                title="Retarder les paroles d’une mesure"
-              >
-                +1 mes
-              </button>
-              {offsetTicks !== 0 && (
-                <button
-                  type="button"
-                  onClick={() => onChangeOffsetTicks(0)}
-                  className={btnCls}
-                  title="Réinitialiser le calage des paroles"
-                  aria-label="Réinitialiser le calage des paroles"
-                >
-                  <RotateCcw className="h-3 w-3" />
-                </button>
-              )}
-            </div>
-          )}
+        <div className="absolute right-2 top-2 z-10">
           <button
             type="button"
             onClick={() => setCalibrateOpen((v) => !v)}
-            className={`relative inline-flex items-center gap-1 rounded-md border px-1.5 py-1 text-[10px] font-medium transition-colors ${
-              calibrateOpen || offsetTicks !== 0
-                ? darkScore
-                  ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
-                  : 'border-emerald-600/40 bg-emerald-500/10 text-emerald-800'
-                : darkScore
-                ? 'border-[#2c2c36] bg-[#1a1a22] text-[#8d8d9e] hover:text-white'
-                : 'border-[#dcd5ea] bg-white/80 text-[#78708d] hover:text-[#1a1626]'
-            }`}
+            aria-label="Caler les paroles"
+            className={darkScore ? 'btn btn-quiet min-w-11 px-2' : 'btn min-w-11 px-2 text-[#532980]'}
             title="Caler finement les paroles si une tablature communautaire est décalée"
             aria-expanded={calibrateOpen}
           >
-            <SlidersHorizontal className="h-3 w-3" />
+            <SlidersHorizontal className="h-5 w-5" />
             <span className="hidden sm:inline">Caler</span>
           </button>
         </div>
@@ -245,7 +172,7 @@ export function LiveLyricsBar({
       <div className="mx-auto flex max-w-4xl flex-col items-center gap-1 px-12 text-center sm:px-16">
         {/* Current karaoke phrase */}
         <div
-          className="flex min-h-[30px] flex-wrap items-baseline justify-center gap-y-1 font-['Outfit'] text-[17px] leading-snug tracking-[-0.01em] sm:text-[19px]"
+          className="flex min-h-[30px] flex-wrap items-baseline justify-center gap-y-1 font-['Outfit'] text-lead leading-snug tracking-[-0.01em] sm:text-section"
           aria-live="polite"
         >
           {groupIntoWords(activePhrase).map((word) => {
@@ -292,7 +219,7 @@ export function LiveLyricsBar({
                         : 'text-emerald-700/80 hover:text-emerald-800'
                       : darkScore
                       ? 'text-[#d8d8e4]/65 hover:text-white'
-                      : 'text-[#39314c]/60 hover:text-[#1a1626]'
+                      : 'text-[#39314c]/80 hover:text-[#1a1626]'
                   }
                 >
                   {displaySyllable(activePhrase.tokens, ti)}
@@ -317,19 +244,80 @@ export function LiveLyricsBar({
           <button
             type="button"
             onClick={() => onSeekToTick?.(nextPhrase.startTick)}
-            className={`max-w-full cursor-pointer truncate text-[12px] tracking-[-0.005em] transition-colors ${
+            className={`max-w-full cursor-pointer truncate text-base transition-colors ${
               darkScore
-                ? 'text-[#7c7c8c] hover:text-[#d4d4e0]'
-                : 'text-[#78708d] hover:text-[#532980]'
+                ? 'text-[#a5a5b4] hover:text-[#d4d4e0]'
+                : 'text-[#5f5775] hover:text-[#532980]'
             }`}
             title="Aller à la phrase suivante"
           >
             {formatPhraseText(nextPhrase)}
           </button>
         ) : (
-          <div className="h-[18px]" aria-hidden="true" />
+          <div className="h-6" aria-hidden="true" />
         )}
       </div>
+
+      {onChangeOffsetTicks && calibrateOpen && (
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-2" role="group" aria-label="Caler les paroles">
+            <button
+              type="button"
+              onClick={() => onChangeOffsetTicks(offsetTicks - stepBar)}
+              className={btnCls}
+              title="Avancer les paroles d’une mesure"
+            >
+              −1 mes
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeOffsetTicks(offsetTicks - 480)}
+              className={btnCls}
+              title="Avancer les paroles d’une croche (½ temps)"
+            >
+              −½ t
+            </button>
+            <span
+              className={`min-w-16 text-center text-base font-semibold tabular-nums ${
+                offsetTicks !== 0
+                  ? darkScore
+                    ? 'text-emerald-300'
+                    : 'text-emerald-700'
+                  : darkScore
+                  ? 'text-[#9090a2]'
+                  : 'text-[#6c6482]'
+              }`}
+            >
+              {formatOffsetLabel(offsetTicks, stepBar)}
+            </span>
+            <button
+              type="button"
+              onClick={() => onChangeOffsetTicks(offsetTicks + 480)}
+              className={btnCls}
+              title="Retarder les paroles d’une croche (½ temps)"
+            >
+              +½ t
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeOffsetTicks(offsetTicks + stepBar)}
+              className={btnCls}
+              title="Retarder les paroles d’une mesure"
+            >
+              +1 mes
+            </button>
+            {offsetTicks !== 0 && (
+              <button
+                type="button"
+                onClick={() => onChangeOffsetTicks(0)}
+                className={btnCls}
+                title="Réinitialiser le calage des paroles"
+                aria-label="Réinitialiser le calage des paroles"
+              >
+                <RotateCcw className="h-5 w-5" />
+              </button>
+            )}
+        </div>
+      )}
     </div>
   );
 }

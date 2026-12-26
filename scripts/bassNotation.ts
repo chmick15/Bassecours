@@ -9,6 +9,8 @@ const OPEN_MIDI: Record<number, number> = { 4: 28, 3: 33, 2: 38, 1: 43 };
 /** Fondamentales : [corde, case]. Le chiffre final distingue deux positions de la même note. */
 const ROOTS: Record<string, [number, number]> = {
   E: [4, 0], F: [4, 1], 'F#': [4, 2], G: [4, 3], A: [3, 0], A5: [4, 5], B: [3, 2], B7: [4, 7],
+  // Le haut du manche.
+  G10: [3, 10], A12: [3, 12], D10: [4, 10],
   C: [3, 3], C8: [4, 8], D: [3, 5], D0: [2, 0], G0: [1, 0], E7: [3, 7],
 };
 
@@ -20,7 +22,9 @@ const DEGREES: Record<string, number> = {
 /** Notes de première position, pour les exercices de lecture. */
 const NATURALS: Record<string, string> = {
   E1: '0.4', F1: '1.4', 'F#1': '2.4', G1: '3.4', A1: '0.3', B1: '2.3', C2: '3.3', D2: '0.2',
-  E2: '2.2', F2: '3.2', 'F#2': '4.2', G2: '0.1', A2: '2.1', B2: '4.1',
+  // Un bémol s'écrit bémol : sans « acc b », la portée afficherait le dièse.
+  Bb1: '1.3{acc b}',
+  E2: '2.2', F2: '3.2', 'F#2': '4.2', G2: '0.1', A2: '2.1', B2: '4.1', C3: '5.1',
 };
 
 const parseRoot = (name: string) => {
@@ -54,6 +58,15 @@ function approach(next: string, dir: '<' | '>'): string {
   if (r.string === 4) throw new Error('Aucune note sous le Mi grave à vide');
   return `4.${r.string + 1}`;
 }
+
+/** Une forme sur le manche, pour les dessins des leçons : « 1 5 8 » à partir de « C ». */
+export const forme = (racine: string, degres: string) => {
+  const r = parseRoot(racine);
+  return degres.split(' ').map((d) => {
+    const [fret, corde] = place(r.midi + (d === '3' ? 4 : DEGREES[d]), r.fret).split('.').map(Number);
+    return { corde, case: fret, degre: d.replace('b', '♭') };
+  });
+};
 
 const DURATION = /^(\d+)(\.?)(t?)$/;
 
@@ -99,32 +112,50 @@ function bar(root: string, pattern: string, next = root, dyn?: string): string {
   }).join(' ');
 }
 
+/** Grille d'accords de chaque ligne écrite : elle sert à faire jouer le clavier, sans la recopier. */
+const GRILLES = new Map<string, string>();
+export const grilleDe = (tex: string): string | undefined => GRILLES.get(tex);
+/** Met plusieurs lignes bout à bout, avec leurs accords. */
+export function suite(...lignes: string[]): string {
+  const tex = lignes.join(' | ');
+  if (lignes.every((l) => GRILLES.has(l))) GRILLES.set(tex, lignes.map((l) => GRILLES.get(l)).join(' '));
+  return tex;
+}
+
 /** Applique un motif (ou une suite de motifs) à une grille d'accords. */
 export function grid(roots: string, patterns: string | string[], dyns?: string[]): string {
   const chords = roots.trim().split(/\s+/);
   const list = Array.isArray(patterns) ? patterns : [patterns];
-  return chords
+  const tex = chords
     .map((c, i) => bar(c, list[i % list.length], chords[(i + 1) % chords.length], dyns?.[i % dyns.length]))
     .join(' | ');
+  GRILLES.set(tex, chords.join(' '));
+  return tex;
 }
 
 /** Ligne à lire, en noms de notes : 'E1/4 G1 A1/2 | …'. La durée se prolonge d'une mesure à l'autre. */
 export function read(line: string): string {
   let dur = '4';
+  let corde = '4';
   return line.split('|').map((b) => {
     return b.trim().split(/\s+/).map((tok) => {
       const [n, d] = tok.split('/');
       if (d) dur = d;
       if (n === 'r') return `r${durationSuffix(dur)}`;
+      if (n === '~') return `-.${corde}${durationSuffix(dur)}`;
       if (!NATURALS[n]) throw new Error(`Note inconnue : ${n}`);
+      corde = NATURALS[n].split('.')[1][0];
       return `${NATURALS[n]}${durationSuffix(dur)}`;
     }).join(' ');
   }).join(' | ');
 }
 
 /** `mesure` : '3 4', '6 8'… ; à 4 temps par défaut. */
-export const alphaTex = (title: string, bpm: number, body: string, mesure = '') =>
-  [`\\title "${title.replace(/"/g, "'")}"`, `\\tempo ${bpm}`, '\\instrument 33', '\\tuning G2 D2 A1 E1', '.', mesure ? `\\ts (${mesure}) ${body}` : body].join('\n');
+export const alphaTex = (title: string, bpm: number, body: string, mesure = '', armure = '') =>
+  [`\\title "${title.replace(/"/g, "'")}"`, `\\tempo ${bpm}`, '\\instrument 33', '\\tuning G2 D2 A1 E1', '.', `${armure ? `\\ks ${armure} ` : ''}${mesure ? `\\ts (${mesure}) ` : ''}${body}`].join('\n');
 
 export const GRID_12_BARS_E = 'E E E E A A E E B A E B';
 export const GRID_12_BARS_A = 'A5 A5 A5 A5 D D A5 A5 E7 D A5 E7';
+
+/** « A5m » (une position sur le manche) → « Am » (le nom de l'accord). */
+export const nomAccord = (r: string) => r.replace(/^(E7|A5|A12|B7|C8|D0|D10|G0|G10)/, (p) => p[0]);
