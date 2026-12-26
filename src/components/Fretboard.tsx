@@ -133,7 +133,7 @@ export function Fretboard({ focusTrack, focusRole, snapshot, liveMatchStatus = '
 
 
   return (
-    <section aria-label="Manche" className="rounded-[14px] bg-surface p-4">
+    <section aria-label="Manche" className="rounded-card bg-surface px-3 py-2">
       {/* Kit Batterie en direct (lorsque la piste sélectionnée est une batterie) */}
       {isPercussion && (
         <div>
@@ -152,21 +152,21 @@ export function Fretboard({ focusTrack, focusRole, snapshot, liveMatchStatus = '
                   title={`Écouter ${piece.label}`}
                   className={`flex flex-col items-start justify-between rounded-lg border px-3 py-2.5 text-left transition-all ${
                     isActive
-                      ? 'border-[#c9a7eb] bg-[#663399] text-white shadow-md shadow-[#663399]/30'
+                      ? 'border-accent-ink bg-accent text-white'
                       : isNext
-                      ? 'border-amber-400/80 bg-[#0d0b12] text-amber-200'
-                      : 'border-[#2b253d] bg-[#0d0b12] text-[#b8b0cc] hover:border-[#4d426c] hover:text-white'
+                      ? 'border-warning bg-bg text-warning'
+                      : 'border-line bg-bg text-muted hover:border-control hover:text-white'
                   }`}
                 >
                   <div className="flex w-full items-center justify-between gap-2">
-                    <span className="font-['Outfit'] text-xs font-semibold">{piece.label}</span>
+                    <span className="text-base font-semibold">{piece.label}</span>
                     <span
                       className={`h-2 w-2 rounded-full ${
-                        isActive ? 'bg-white' : isNext ? 'bg-amber-400' : 'bg-[#3a3252]'
+                        isActive ? 'bg-white' : isNext ? 'bg-warning' : 'bg-line'
                       }`}
                     />
                   </div>
-                  <span className="mt-1 font-mono text-[11px] opacity-85">
+                  <span className="mt-1 text-sm">
                     {isActive
                       ? activeHits.map((h) => h.short).join(' · ')
                       : isNext
@@ -186,18 +186,18 @@ export function Fretboard({ focusTrack, focusRole, snapshot, liveMatchStatus = '
         <div className="overflow-x-auto">
           <div className="min-w-[760px] rounded-lg px-1 py-1">
             <div
-              className="mb-1 grid items-center gap-1 text-center font-mono text-[10px] text-muted tabular-nums"
-              style={{ gridTemplateColumns: `52px repeat(${frets.length}, minmax(30px, 1fr))` }}
+              className="mb-1 grid items-center gap-1 text-center text-sm text-muted tabular-nums"
+              style={{ gridTemplateColumns: `48px repeat(${frets.length}, minmax(38px, 1fr))` }}
             >
-              <span className="text-left text-[10px] text-[#a39bb8]">Corde</span>
+              <span className="text-left text-sm text-muted">Corde</span>
               {frets.map((fret) => (
-                <span key={fret} className={INLAY_FRETS.has(fret) ? 'font-semibold text-[#c9a7eb]' : ''}>
+                <span key={fret} className={INLAY_FRETS.has(fret) ? 'font-semibold text-accent-ink' : ''}>
                   {fret}
                 </span>
               ))}
             </div>
 
-            <div className="relative space-y-1.5">
+            <div className="relative space-y-1">
               {tuning.map((openMidi, topIdx) => {
                 const stringNum = tuning.length - topIdx;
                 const openInfo = midiToNoteInfo(openMidi);
@@ -209,9 +209,9 @@ export function Fretboard({ focusTrack, focusRole, snapshot, liveMatchStatus = '
                   <div
                     key={stringNum}
                     className="grid items-center gap-1"
-                    style={{ gridTemplateColumns: `52px repeat(${frets.length}, minmax(30px, 1fr))` }}
+                    style={{ gridTemplateColumns: `48px repeat(${frets.length}, minmax(38px, 1fr))` }}
                   >
-                    <div className="flex items-center gap-1.5 pr-1 font-mono text-xs font-semibold text-[#ede9f5]">
+                    <div className="flex items-center gap-1.5 pr-1 text-base font-semibold text-ink">
                       <span>{openInfo.latin}</span>
                     </div>
 
@@ -224,9 +224,9 @@ export function Fretboard({ focusTrack, focusRole, snapshot, liveMatchStatus = '
                         : undefined;
 
                       const noteName = activeNote
-                        ? midiToNoteInfo(activeNote.realValue).intl
+                        ? midiToNoteInfo(activeNote.realValue).latin
                         : upcomingNote
-                        ? midiToNoteInfo(upcomingNote.realValue).intl
+                        ? midiToNoteInfo(upcomingNote.realValue).latin
                         : null;
 
                       const fingerHint = isGuitar
@@ -255,47 +255,47 @@ export function Fretboard({ focusTrack, focusRole, snapshot, liveMatchStatus = '
                             setLastPlayedCell(cellKey);
                             onPreviewMidi?.(cellMidi);
                           }}
-                          title={`Corde ${openInfo.intl} · Case ${fret} (${cellNote.fullIntl} / ${cellNote.fullLatin})${
-                            fingerHint ? ` · ${fingerHint.fingerName}` : ''
+                          aria-label={`Corde de ${openInfo.latin}, ${fret === 0 ? 'à vide' : `case ${fret}`} : ${cellNote.latin}${
+                            fingerHint ? `, ${fingerHint.fingerName}` : ''
                           }`}
-                          className={`relative flex h-9 cursor-pointer items-center justify-center border-r transition-colors hover:bg-[#2b253d] focus-visible:ring-2 focus-visible:ring-[#c9a7eb] ${
+                          className={`relative flex h-11 md:h-8 cursor-pointer items-center justify-center border-r transition-colors hover:bg-line focus-visible:ring-2 focus-visible:ring-accent-ink ${
                             fret === 0
-                              ? 'border-r-2 border-[#a39bb8] bg-[#161320]'
-                              : 'border-[#252036]'
+                              ? 'border-r-2 border-muted bg-surface'
+                              : 'border-line'
                           }`}
                         >
                           <span
-                            className="pointer-events-none absolute inset-x-0 bg-[#5c5375]/75"
+                            className="pointer-events-none absolute inset-x-0 bg-control/60"
                             style={{ height: `${thickness}px` }}
                           />
 
                           {showInlay && (
                             <span
-                              className={`pointer-events-none z-0 rounded-full bg-[#3a3252] ${
+                              className={`pointer-events-none z-0 rounded-full bg-line ${
                                 DOUBLE_INLAY_FRETS.has(fret)
-                                  ? 'h-2.5 w-2.5 ring-2 ring-[#4d426c]'
+                                  ? 'h-2.5 w-2.5 ring-2 ring-control'
                                   : 'h-2 w-2'
                               }`}
                             />
                           )}
 
                           {lastPlayedCell === cellKey && !activeNote && !upcomingNote && (
-                            <span className="z-10 flex h-5 min-w-[26px] items-center justify-center rounded-full bg-[#ede9f5] px-1 font-mono text-[10px] font-bold text-[#161320]">
-                              {cellNote.intl}
+                            <span className="z-10 flex h-7 min-w-[34px] items-center justify-center rounded-full bg-ink px-1 text-sm font-bold text-surface">
+                              {cellNote.latin}
                             </span>
                           )}
 
                           {activeNote && (
                             <span
-                              className={`z-10 flex h-5 min-w-[28px] items-center justify-center rounded-full px-1 font-mono text-[11px] font-bold text-white ring-2 ${
+                              className={`z-10 flex h-7 min-w-[36px] items-center justify-center rounded-full px-1 text-sm font-bold text-white ring-2 ${
                                 liveMatchStatus === 'match'
-                                  ? 'bg-emerald-600 ring-emerald-300'
-                                  : 'bg-[#663399] ring-[#c9a7eb]/70'
+                                  ? 'bg-success text-bg ring-success'
+                                  : 'bg-accent ring-accent-ink'
                               }`}
                             >
                               {noteName}
                               {fingerHint && (
-                                <span className="ml-0.5 text-[9px] font-semibold text-[#e3d1f7]">
+                                <span className="ml-0.5 text-[12px] font-semibold text-white">
                                   {fingerHint.shortLabel}
                                 </span>
                               )}
@@ -303,10 +303,10 @@ export function Fretboard({ focusTrack, focusRole, snapshot, liveMatchStatus = '
                           )}
 
                           {upcomingNote && (
-                            <span className="z-10 flex h-5 min-w-[26px] items-center justify-center rounded-full border-2 border-amber-400/90 bg-[#0d0b12] px-1 font-mono text-[10px] font-semibold text-amber-300">
+                            <span className="z-10 flex h-7 min-w-[34px] items-center justify-center rounded-full border-2 border-warning bg-bg px-1 text-sm font-semibold text-warning">
                               {noteName}
                               {fingerHint && (
-                                <span className="ml-0.5 text-[9px] text-amber-200/80">
+                                <span className="ml-0.5 text-[12px] text-warning">
                                   {fingerHint.shortLabel}
                                 </span>
                               )}
@@ -320,7 +320,7 @@ export function Fretboard({ focusTrack, focusRole, snapshot, liveMatchStatus = '
               })}
             </div>
 
-            <p className="mt-2 text-sm text-muted">Clique sur une case pour l’entendre. Violet : note à jouer. Jaune : note suivante.</p>
+            <p className="mt-1 text-sm text-muted">{currentBeat ? 'Violet : la note à jouer, avec son doigt. Jaune : la suivante.' : 'Touche une case pour l’entendre.'}</p>
           </div>
         </div>
       )}

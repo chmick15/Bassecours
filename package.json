@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "lint": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
     "build:parcours": "tsx scripts/build-parcours.ts",
-    "test": "tsx --test tests/*.test.ts"
+    "test": "tsx --test tests/*.test.ts",
+    "build:slap": "tsx scripts/build-slap.ts",
+    "verifier-har": "tsx scripts/verifier-har.ts"
   },
   "dependencies": {
     "@coderline/alphatab": "^1.9.0",

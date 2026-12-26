@@ -8,8 +8,8 @@ const CHOICE_KEY = 'basscours_chanson_semaine_v1';
 const MONTH_KEY = 'basscours_chanson_mois_v1';
 const FIT = {
   accessible: { label: 'accessible', plan: 'Tu peux viser la version complète cette semaine.', cls: 'text-success' },
-  ralentir: { label: 'à ralentir', plan: 'Vise la version complète, mais lentement.', cls: 'text-warning' },
-  exigeant: { label: 'rapide', plan: 'La version simple et le rythme seul suffisent cette semaine.', cls: 'text-danger' },
+  ralentir: { label: 'à ralentir', plan: 'Vise la version complète, mais lentement.', cls: 'text-ink' },
+  exigeant: { label: 'rapide', plan: 'La version simple et le rythme seul suffisent cette semaine.', cls: 'text-warning' },
 } as const;
 
 function readChoices(storageKey = CHOICE_KEY): Record<string, string> {
@@ -21,7 +21,7 @@ function readChoices(storageKey = CHOICE_KEY): Record<string, string> {
   }
 }
 
-interface SongWorkshopProps {
+export interface SongWorkshopProps {
   week: CourseWeek;
   songs: LibrarySong[];
   onLaunch: (passage: SongPassage, versions: PassageVersion[], index: number) => void;
@@ -29,20 +29,20 @@ interface SongWorkshopProps {
   onImport: () => void;
 }
 
-interface Row { title: string; text: string; run: () => void; done?: boolean }
+interface Row { title: string; text: string; run: () => void; done?: string }
 
-function Steps({ rows }: { rows: Row[] }) {
+export function Steps({ rows }: { rows: Row[] }) {
   return (
-    <ol className="mt-5 divide-y divide-line rounded-[14px] bg-surface px-5">
+    <ol className="mt-5 divide-y divide-line rounded-card bg-surface px-5">
       {rows.map((r, i) => (
         <li key={r.title}>
           <button type="button" onClick={r.run} className="flex min-h-[72px] w-full items-center gap-4 py-3 text-left">
-            <span className="w-5 shrink-0 text-[18px] text-muted">{i + 1}</span>
+            <span className="w-5 shrink-0 text-lead text-muted">{i + 1}</span>
             <span className="min-w-0 flex-1">
               <span className="block text-base font-semibold text-white">{r.title}</span>
               <span className="block text-sm leading-relaxed text-muted">{r.text}</span>
             </span>
-            {r.done ? <span className="inline-flex shrink-0 items-center gap-1 text-sm text-success"><Check className="h-4 w-4" /> réussi</span> : <ChevronRight className="h-5 w-5 shrink-0 text-muted" />}
+            {r.done ? <span className="inline-flex shrink-0 items-center gap-1 text-sm text-success"><Check className="h-4 w-4" /> {r.done}</span> : <ChevronRight className="h-5 w-5 shrink-0 text-muted" />}
           </button>
         </li>
       ))}
@@ -51,22 +51,33 @@ function Steps({ rows }: { rows: Row[] }) {
 }
 
 /** Morceau fourni avec l'application : batterie, accords et une ligne de basse à ta portée. */
-export function BuiltInSong({ mini, today, isDone, onLaunch }: { mini: CourseMiniSong; today?: string; isDone: (versionId: string) => boolean; onLaunch: (index: number) => void }) {
+export function BuiltInSong({ mini, today, doneAt, onLaunch }: { mini: CourseMiniSong; today?: string; doneAt: (versionId: string) => string | undefined; onLaunch: (index: number) => void }) {
   return (
     <>
-      <h1 className="text-[26px] font-bold leading-tight text-white">{mini.titre}</h1>
-      <p className="mt-1 text-base text-muted">Morceau original : {mini.style}, avec batterie et accords</p>
-      <p className="mt-3 text-[18px] leading-relaxed text-ink">{mini.consigne}</p>
+      <h1 className="text-title font-bold leading-tight text-white">{mini.titre}</h1>
+      <p className="mt-1 text-base text-muted">Morceau de l’application : {mini.style}, avec batterie et {mini.accords}</p>
+      <p className="mt-3 text-lead leading-relaxed text-ink">{mini.consigne}</p>
       {today && <p className="mt-4 rounded-xl bg-raised px-5 py-3 text-base leading-relaxed text-white"><strong>Aujourd’hui : </strong>{today}</p>}
-      <Steps rows={mini.versions.map((v, i) => ({ title: v.title, text: v.description, done: isDone(v.id), run: () => onLaunch(i) }))} />
+      <Steps rows={mini.versions.map((v, i) => ({ title: v.title, text: v.description, done: doneAt(v.id), run: () => onLaunch(i) }))} />
     </>
   );
 }
 
+/** La chanson conseillée reste visible après l'import : son conseil prépare justement à la jouer. */
+function SongIdea({ week }: { week: CourseWeek }) {
+  if (!week.morceau?.note || /ta bibliothèque|\(toi\)|exercice du parcours/.test(week.morceau.nom)) return null;
+  return (
+    <details className="mt-2 text-base">
+      <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-accent-ink">L’idée de la semaine : {week.morceau.nom}</summary>
+      <p className="leading-relaxed text-ink">{week.morceau.note}</p>
+    </details>
+  );
+}
+
 /** Applique la notion de la semaine à 4 mesures d'une chanson importée. */
-export function SongWorkshop({ week, songs, second = false, onLaunch, onPlaySong, onImport }: SongWorkshopProps & { second?: boolean }) {
+export function SongWorkshop({ week, songs, second = false, bare = false, onLaunch, onPlaySong, onImport }: SongWorkshopProps & { second?: boolean; /** Sous le titre de la chanson elle-même : ni titre, ni idée de chanson. */ bare?: boolean }) {
   const Title = second ? 'h2' : 'h1';
-  const titleClass = second ? 'text-[20px] font-bold leading-tight text-white' : 'text-[26px] font-bold leading-tight text-white';
+  const titleClass = second ? 'text-section font-bold leading-tight text-white' : 'text-title font-bold leading-tight text-white';
   const [choices, setChoices] = useState(readChoices);
   const [choosing, setChoosing] = useState(false);
   const active = useMemo(() => songs.filter((s) => !s.deletedAt), [songs]);
@@ -90,7 +101,7 @@ export function SongWorkshop({ week, songs, second = false, onLaunch, onPlaySong
     return (
       <>
         <Title className={titleClass}>{second ? 'Une chanson que tu aimes' : 'Ta chanson'}</Title>
-        <p className="mt-3 text-[18px] leading-relaxed text-ink">
+        <p className="mt-3 text-lead leading-relaxed text-ink">
           {active.length === 0
             ? 'Importe une chanson : l’application y cherchera 4 mesures adaptées à ta semaine.'
             : 'L’application ne trouve pas de basse lisible dans tes chansons. Importe un fichier Songsterr : la fenêtre d’import explique comment l’obtenir.'}
@@ -122,10 +133,10 @@ export function SongWorkshop({ week, songs, second = false, onLaunch, onPlaySong
 
   return (
     <>
-      <Title className={titleClass}>{selected.song.title}</Title>
+      {!bare && <Title className={titleClass}>{selected.song.title}</Title>}
       <p className="mt-1 text-base text-muted">
         Mesures {selected.startBar} à {selected.endBar}{selected.section ? ` (${selected.section})` : ''} ·{' '}
-        <span className={selected.exact ? FIT[selected.fit].cls : ''}>{selected.exact ? FIT[selected.fit].label : 'révision'}</span>
+        <span className={selected.exact ? FIT[selected.fit].cls : ''}>{selected.exact ? FIT[selected.fit].label : 'rappel'}</span>
       </p>
       {passages.length > 1 && (
         <button type="button" className="btn btn-quiet -ml-2" aria-expanded={choosing} onClick={() => setChoosing((v) => !v)}>
@@ -138,7 +149,7 @@ export function SongWorkshop({ week, songs, second = false, onLaunch, onPlaySong
             <li key={p.song.id}>
               <button type="button" onClick={() => choose(p.song.id)} aria-pressed={p === selected} className="flex min-h-12 w-full items-center gap-3 text-left text-base text-ink hover:text-white">
                 <span className="min-w-0 flex-1 truncate">{p.song.title}</span>
-                <span className={`shrink-0 text-sm ${p.exact ? FIT[p.fit].cls : 'text-muted'}`}>{p.exact ? FIT[p.fit].label : 'révision'}</span>
+                <span className={`shrink-0 text-sm ${p.exact ? FIT[p.fit].cls : 'text-muted'}`}>{p.exact ? FIT[p.fit].label : 'rappel'}</span>
               </button>
             </li>
           ))}
@@ -148,9 +159,10 @@ export function SongWorkshop({ week, songs, second = false, onLaunch, onPlaySong
       <p className="mt-2 text-base leading-relaxed text-ink">
         {selected.exact
           ? `Cette semaine, on cherche ${weekLook(week.semaine)}. Ici : ${selected.found}. ${FIT[selected.fit].plan}`
-          : `Ce que tu apprends cette semaine n’apparaît pas dans cette chanson. Elle sert à réviser : ${selected.found}.`}
+          : `Ce que tu apprends cette semaine n’apparaît pas dans cette chanson. Elle sert de rappel : ${selected.found}.`}
       </p>
-      {week.lecon?.chanson && <p className="mt-3 text-base leading-relaxed text-muted"><strong className="text-ink">Conseil : </strong>{week.lecon.chanson}</p>}
+      {selected.exact && week.lecon?.chanson && <p className="mt-3 text-base leading-relaxed text-muted"><strong className="text-ink">Conseil : </strong>{week.lecon.chanson}</p>}
+      {!bare && <SongIdea week={week} />}
 
       <Steps rows={rows} />
     </>
@@ -173,7 +185,7 @@ export function MonthSong({ week, songs, rank, weeksInMonth, onLaunch, onPlaySon
   const part = plan[rank];
   const whole = useMemo(() => {
     const passage = song ? wholeSong(song, week.semaine) : null;
-    return passage && { passage, versions: buildVersions(passage, week.semaine).slice(0, 1).map((v) => ({ ...v, title: 'Le morceau entier, version simple', description: 'Une noire par temps, du début à la fin. En cas d’erreur, continue.' })) };
+    return passage && { passage, versions: buildVersions(passage, week.semaine).slice(0, 1).map((v) => ({ ...v, title: 'La chanson entière, version simple', description: 'Une noire par temps, du début à la fin. En cas d’erreur, continue.' })) };
   }, [song, week.semaine]);
   const versions = useMemo(() => (part ? buildVersions(part.passage, week.semaine) : []), [part, week.semaine]);
 
@@ -190,26 +202,27 @@ export function MonthSong({ week, songs, rank, weeksInMonth, onLaunch, onPlaySon
 
   return (
     <>
-      <h2 className="text-[20px] font-bold leading-tight text-white">{song ? song.title : 'Une chanson que tu aimes'}</h2>
+      <h2 className="text-section font-bold leading-tight text-white">{song ? song.title : 'Une chanson que tu aimes'}</h2>
       {!song && <p className="mt-2 text-base leading-relaxed text-ink">Choisis une de tes chansons pour ce mois. Tu la joues en entier tout de suite, en version simple, et tu apprends un vrai passage de plus chaque semaine.</p>}
       {song && whole && (
         <>
           <p className="mt-2 text-base leading-relaxed text-ink">
             {part
-              ? `Cette semaine, un vrai passage en plus : mesures ${part.passage.startBar} à ${part.passage.endBar}${part.passage.section ? ` (${part.passage.section})` : ''}. Tu connaîtras alors ${part.percent} % des mesures de basse du morceau.`
-              : 'Tu connais déjà toutes les mesures différentes de ce morceau.'}
+              ? `Cette semaine, un vrai passage en plus : mesures ${part.passage.startBar} à ${part.passage.endBar}${part.passage.section ? ` (${part.passage.section})` : ''}. Tu connaîtras alors ${part.percent} % des mesures de basse de la chanson.`
+              : 'Tu connais déjà toutes les mesures différentes de cette chanson.'}
           </p>
+          <SongIdea week={week} />
           {part?.passage.fit === 'exigeant' && <p className="mt-2 text-base text-warning">Ce passage est rapide pour cette période : la version simple et le rythme seul suffisent.</p>}
           <Steps
             rows={[
               { title: whole.versions[0]?.title ?? '', text: whole.versions[0]?.description ?? '', run: () => onLaunch(whole.passage, whole.versions, 0) },
               ...versions.map((v, i) => ({ title: `Passage : ${v.title.charAt(0).toLowerCase()}${v.title.slice(1)}`, text: v.description, run: () => onLaunch(part.passage, versions, i) })),
-              { title: 'Le morceau entier, avec la musique', text: 'La vraie ligne, avec les autres instruments. Baisse la vitesse si besoin.', run: () => onPlaySong(song) },
+              { title: 'La chanson entière, avec la musique', text: 'La vraie ligne, avec les autres instruments. Baisse la vitesse si besoin.', run: () => onPlaySong(song) },
             ]}
           />
           {rank > 0 && plan.length > 1 && (
             <section className="mt-6">
-              <h3 className="text-base font-semibold text-white">Passages déjà appris</h3>
+              <h3 className="text-lead font-semibold text-white">Passages déjà appris</h3>
               <div className="mt-2 flex flex-wrap gap-2">
                 {plan.slice(0, rank).map(({ passage: p }) => (
                   <button key={p.startBar} type="button" className="btn btn-secondary" onClick={() => onLaunch(p, buildVersions(p, week.semaine), 2)}>Mesures {p.startBar} à {p.endBar}</button>

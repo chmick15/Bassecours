@@ -53,7 +53,7 @@ function TabDrawing() {
                 <td key={i} className="relative h-12 text-center">
                   <span aria-hidden="true" className="absolute inset-x-0 top-1/2 h-px bg-control" />
                   {f !== null && (
-                    <button type="button" onClick={() => playBassReferenceMidi(open + f, 0.85, 0.8)} aria-label={`Écouter la corde de ${name}, case ${f}`} className="relative h-11 w-11 rounded-lg bg-surface text-[18px] font-bold text-white hover:bg-raised">{f}</button>
+                    <button type="button" onClick={() => playBassReferenceMidi(open + f, 0.85, 0.8)} aria-label={`Écouter la corde de ${name}, case ${f}`} className="relative h-11 w-11 rounded-lg bg-surface text-lead font-bold text-white hover:bg-raised">{f}</button>
                   )}
                 </td>
               ))}
@@ -184,10 +184,10 @@ export function StarterGuide({ onDone, lastLabel }: { onDone: () => void; lastLa
     onDone();
   };
   return (
-    <div className="mx-auto max-w-[760px] pb-10">
+    <div className="mx-auto max-w-read pb-10">
       <p className="text-sm text-muted">Premiers pas · {page + 1} sur {PAGES.length}</p>
-      <h1 className="mt-1 text-[26px] font-bold text-white">{PAGES[page].title}</h1>
-      <div className="mt-4 space-y-5 text-[18px] leading-relaxed text-ink">{PAGES[page].body}</div>
+      <h1 className="mt-1 text-title font-bold text-white">{PAGES[page].title}</h1>
+      <div className="mt-4 space-y-5 text-lead leading-relaxed text-ink">{PAGES[page].body}</div>
       <div className="mt-8 flex items-center justify-between gap-2">
         <button type="button" className="btn btn-quiet -ml-2" disabled={page === 0} onClick={() => setPage(page - 1)}><ArrowLeft className="h-5 w-5" /> Précédent</button>
         <button type="button" className="btn btn-primary" onClick={next}>{last ? lastLabel : 'Suivant'}{!last && <ArrowRight className="h-5 w-5" />}</button>

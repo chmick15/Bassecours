@@ -98,7 +98,7 @@ export const VERIFIED_BACKING_TRACKS: VerifiedExternalResource[] = [
     keySignature: 'Sol majeur (G)',
     style: 'Salsa / Tumbao',
     linkedWeeks: [24],
-    practicePrompt: 'Travaille la syncope anticipée du tumbao (temps 2& et 4) au métronome lent puis au tempo.',
+    practicePrompt: 'Travaille la syncope anticipée du tumbao (le « et » du 2, puis le 4), d’abord lentement avec le métronome.',
     verifiedNote: 'oEmbed YouTube vérifié le 2026-12-16 (titre et auteur confirmés)',
     sourceRef: 'github.com/chmick15/bass',
   },

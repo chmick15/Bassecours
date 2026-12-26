@@ -192,6 +192,8 @@ function txPut<T>(db: IDBDatabase, storeName: string, item: T): Promise<void> {
     tx.objectStore(storeName).put(item);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    // Stockage plein : le navigateur annule sans passer par l'erreur.
+    tx.onabort = () => reject(tx.error);
   });
 }
 
@@ -205,6 +207,8 @@ function txPutBatch<T>(db: IDBDatabase, storeName: string, items: T[]): Promise<
     }
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    // Stockage plein : le navigateur annule sans passer par l'erreur.
+    tx.onabort = () => reject(tx.error);
   });
 }
 
@@ -214,6 +218,8 @@ function txDelete(db: IDBDatabase, storeName: string, key: string): Promise<void
     tx.objectStore(storeName).delete(key);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    // Stockage plein : le navigateur annule sans passer par l'erreur.
+    tx.onabort = () => reject(tx.error);
   });
 }
 
@@ -227,6 +233,8 @@ function txDeleteBatch(db: IDBDatabase, storeName: string, keys: string[]): Prom
     }
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    // Stockage plein : le navigateur annule sans passer par l'erreur.
+    tx.onabort = () => reject(tx.error);
   });
 }
 
@@ -289,11 +297,6 @@ export async function saveLibrarySong(song: LibrarySong): Promise<void> {
   await txPut(db, STORE_SONGS, withHash);
 }
 
-export async function deleteLibrarySong(songId: string): Promise<void> {
-  const db = await openDb();
-  await txDelete(db, STORE_SONGS, songId);
-}
-
 export async function deleteLibrarySongsBatch(songIds: string[]): Promise<void> {
   const db = await openDb();
   await txDeleteBatch(db, STORE_SONGS, songIds);
@@ -310,20 +313,6 @@ export async function saveLibraryBatch(
     contentHash: s.contentHash ?? computeContentHash(s.payload),
   }));
   await txPutBatch(db, STORE_SONGS, hashed);
-}
-
-export function buildLibraryBackupJson(
-  folders: LibraryFolder[],
-  songs: LibrarySong[]
-): string {
-  const backup: LibraryBackupPayload = {
-    format: 'basscours.library-backup',
-    version: 2,
-    exportedAt: new Date().toISOString(),
-    folders,
-    songs,
-  };
-  return JSON.stringify(backup, null, 2);
 }
 
 export function parseLibraryBackupJson(rawText: string): LibraryBackupPayload {
@@ -355,4 +344,18 @@ export function parseLibraryBackupJson(rawText: string): LibraryBackupPayload {
     folders: validFolders,
     songs: validSongs,
   };
+}
+
+/** La tablature telle qu'elle a été importée, pour la garder ou l'ouvrir ailleurs. */
+export function downloadSong(song: LibrarySong): void {
+  const slug = `${song.title}-${song.artist}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'chanson';
+  const blob = song.songsterrJsonPayload
+    ? new Blob([song.songsterrJsonPayload], { type: 'application/json' })
+    : song.fileFormat === 'binary-base64' ? new Blob([base64ToUint8(song.payload) as BlobPart]) : new Blob([song.payload], { type: 'text/plain' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = song.songsterrJsonPayload ? `${slug}.basscours.json` : song.fileName;
+  a.click();
+  URL.revokeObjectURL(url);
 }

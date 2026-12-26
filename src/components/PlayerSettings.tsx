@@ -14,7 +14,7 @@ const FIELD = 'min-h-11 rounded-lg border border-control bg-bg px-3 text-base te
 export function SettingsSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="border-t border-line py-4 first:border-t-0">
-      <h3 className="mb-1 text-base font-semibold text-white">{title}</h3>
+      <h3 className="mb-1 text-lead font-semibold text-white">{title}</h3>
       {children}
     </section>
   );
@@ -33,7 +33,7 @@ export function SettingsSwitch({ label, checked, onChange }: { label: string; ch
   return (
     <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 text-base text-ink">
       {label}
-      <input type="checkbox" role="switch" checked={checked} onChange={onChange} className="h-5 w-5 accent-accent" />
+      <input type="checkbox" role="switch" checked={checked} onChange={onChange} className="h-5 w-5 accent-accent-ink" />
     </label>
   );
 }
@@ -61,7 +61,7 @@ export function SettingsSelect<T extends string | number>({ label, value, option
 export function SettingsRange({ label, value, max, onChange }: { label: string; value: number; max: number; onChange: (value: number) => void }) {
   return (
     <SettingsRow label={label}>
-      <input type="range" aria-label={label} min={0} max={max} step={0.02} value={value} onChange={(e) => onChange(Number(e.target.value))} className="h-11 w-40 cursor-pointer accent-accent" />
+      <input type="range" aria-label={label} min={0} max={max} step={0.02} value={value} onChange={(e) => onChange(Number(e.target.value))} className="h-11 w-40 cursor-pointer accent-accent-ink" />
     </SettingsRow>
   );
 }
@@ -132,7 +132,7 @@ export function PlayerSettings({ onClose, children }: { onClose: () => void; chi
       <button type="button" aria-label="Fermer les réglages" className="absolute inset-0 h-full w-full cursor-default bg-black/50" onClick={onClose} tabIndex={-1} />
       <div ref={panel} tabIndex={-1} className="absolute inset-y-0 right-0 w-full max-w-[400px] overflow-y-auto bg-surface px-5 pb-10 pt-4 outline-none">
         <div className="flex items-center justify-between">
-          <h2 className="text-[22px] font-semibold text-white">Réglages</h2>
+          <h2 className="text-section font-bold text-white">Réglages</h2>
           <button type="button" className="btn btn-quiet" onClick={onClose} aria-label="Fermer"><X className="h-5 w-5" /></button>
         </div>
         {children}

@@ -1,18 +1,5 @@
-import {
-  ArrowLeft,
-  ArrowRight,
-  BookmarkPlus,
-  ChevronDown,
-  ChevronUp,
-  ExternalLink,
-  Music,
-  Play,
-  Plus,
-  Square,
-  Trash2,
-  Undo2,
-  Volume2,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, ExternalLink, Play, Plus, Square, Trash2, Undo2, Volume2 } from 'lucide-react';
+import { RhythmGlyph } from '../../components/RhythmGlyph';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type * as alphaTab from '@coderline/alphatab';
 import { playBassReferenceMidi } from '../../lib/bassTonePlayer';
@@ -62,7 +49,6 @@ interface SavedCustomRhythm {
 interface RhythmElementDef {
   id: string;
   label: string;
-  symbol: string;
   beats: number;
   kind: 'note' | 'rest';
   denom: RhythmDenom;
@@ -91,7 +77,7 @@ const TIME_SIG_META: Record<
     capacityQuarter: 4,
     clickCount: 4,
     clickStepQuarter: 1,
-    hint: 'Simple · 1 e & a 2 e & a 3 e & a 4 e & a',
+    hint: 'Compte : 1 e et a · 2 e et a · 3 e et a · 4 e et a',
   },
   '3/4': {
     num: 3,
@@ -99,7 +85,7 @@ const TIME_SIG_META: Record<
     capacityQuarter: 3,
     clickCount: 3,
     clickStepQuarter: 1,
-    hint: 'Simple · 1 & 2 & 3 &',
+    hint: 'Compte : 1 et · 2 et · 3 et',
   },
   '6/8': {
     num: 6,
@@ -107,7 +93,7 @@ const TIME_SIG_META: Record<
     capacityQuarter: 3,
     clickCount: 2,
     clickStepQuarter: 1.5,
-    hint: 'Composé · 2 temps ternaires (1 & a · 2 & a)',
+    hint: 'Deux temps divisés en trois : 1-2-3 · 4-5-6',
   },
   '12/8': {
     num: 12,
@@ -115,32 +101,32 @@ const TIME_SIG_META: Record<
     capacityQuarter: 6,
     clickCount: 4,
     clickStepQuarter: 1.5,
-    hint: 'Composé / Shuffle · 4 temps ternaires (1 & a · 2 & a · 3 & a · 4 & a)',
+    hint: 'Quatre temps divisés en trois : 1-o-let · 2-o-let · 3-o-let · 4-o-let',
   },
 };
 
 const RHYTHM_PALETTE: RhythmElementDef[] = [
-  { id: 'n-1', label: 'Ronde', symbol: '𝅝', beats: 4, kind: 'note', denom: 1, sourceNote: '4 temps' },
-  { id: 'n-2d', label: 'Blanche p.', symbol: '𝅗𝅥.', beats: 3, kind: 'note', denom: 2, dotted: true, sourceNote: '3 temps (+50 %)' },
-  { id: 'n-2', label: 'Blanche', symbol: '𝅗𝅥', beats: 2, kind: 'note', denom: 2, sourceNote: '2 temps' },
-  { id: 'n-4d', label: 'Noire p.', symbol: '♩.', beats: 1.5, kind: 'note', denom: 4, dotted: true, sourceNote: '1,5 temps' },
-  { id: 'n-4', label: 'Noire', symbol: '♩', beats: 1, kind: 'note', denom: 4, sourceNote: '1 temps' },
-  { id: 'n-8d', label: 'Croche p.', symbol: '♪.', beats: 0.75, kind: 'note', denom: 8, dotted: true, sourceNote: '0,75 temps' },
-  { id: 'n-8', label: 'Croche', symbol: '♪', beats: 0.5, kind: 'note', denom: 8, sourceNote: '½ temps' },
-  { id: 'n-16', label: 'Double', symbol: '♬', beats: 0.25, kind: 'note', denom: 16, sourceNote: '¼ temps' },
+  { id: 'n-1', label: 'Ronde', beats: 4, kind: 'note', denom: 1, sourceNote: '4 temps' },
+  { id: 'n-2d', label: 'Blanche pointée', beats: 3, kind: 'note', denom: 2, dotted: true, sourceNote: '3 temps' },
+  { id: 'n-2', label: 'Blanche', beats: 2, kind: 'note', denom: 2, sourceNote: '2 temps' },
+  { id: 'n-4d', label: 'Noire pointée', beats: 1.5, kind: 'note', denom: 4, dotted: true, sourceNote: '1½ temps' },
+  { id: 'n-4', label: 'Noire', beats: 1, kind: 'note', denom: 4, sourceNote: '1 temps' },
+  { id: 'n-8d', label: 'Croche pointée', beats: 0.75, kind: 'note', denom: 8, dotted: true, sourceNote: '¾ de temps' },
+  { id: 'n-8', label: 'Croche', beats: 0.5, kind: 'note', denom: 8, sourceNote: '½ temps' },
+  { id: 'n-16', label: 'Double croche', beats: 0.25, kind: 'note', denom: 16, sourceNote: '¼ de temps' },
   {
     id: 'n-8tu3',
-    label: 'Triolet ×3',
-    symbol: '³♪',
+    label: 'Triolet',
+   
     beats: 1,
     kind: 'note',
     denom: 8,
     tuplet3Count: 3,
-    sourceNote: '3 croches = 1 t',
+    sourceNote: '3 notes en 1 temps',
   },
-  { id: 'r-4', label: 'Soupir', symbol: '𝄽', beats: 1, kind: 'rest', denom: 4, sourceNote: 'silence 1 t' },
-  { id: 'r-8', label: 'Demi-s.', symbol: '𝄾', beats: 0.5, kind: 'rest', denom: 8, sourceNote: 'silence ½ t' },
-  { id: 'r-16', label: 'Quart-s.', symbol: '𝄿', beats: 0.25, kind: 'rest', denom: 16, sourceNote: 'silence ¼ t' },
+  { id: 'r-4', label: 'Soupir', beats: 1, kind: 'rest', denom: 4, sourceNote: '1 temps' },
+  { id: 'r-8', label: 'Demi-soupir', beats: 0.5, kind: 'rest', denom: 8, sourceNote: '½ temps' },
+  { id: 'r-16', label: 'Quart de soupir', beats: 0.25, kind: 'rest', denom: 16, sourceNote: '¼ de temps' },
 ];
 
 let uidCounter = 1;
@@ -154,27 +140,6 @@ function tokenQuarterDuration(tok: RhythmToken): number {
   const dotted = tok.dotted ? 1.5 : 1;
   const tup = tok.tuplet3 ? 2 / 3 : 1;
   return base * dotted * tup;
-}
-
-function tokenDisplaySymbol(tok: RhythmToken): string {
-  if (tok.kind === 'rest') {
-    if (tok.denom === 1) return '𝄻';
-    if (tok.denom === 2) return '𝄼';
-    if (tok.denom === 4) return tok.dotted ? '𝄽.' : '𝄽';
-    if (tok.denom === 8) return tok.dotted ? '𝄾.' : '𝄾';
-    return '𝄿';
-  }
-  const base =
-    tok.denom === 1
-      ? '𝅝'
-      : tok.denom === 2
-      ? '𝅗𝅥'
-      : tok.denom === 4
-      ? '♩'
-      : tok.denom === 8
-      ? '♪'
-      : '♬';
-  return `${tok.tuplet3 ? '³' : ''}${tok.ghost ? '×' : base}${tok.dotted ? '.' : ''}`;
 }
 
 function decomposeQuarterRest(remaining: number): RhythmToken[] {
@@ -369,11 +334,11 @@ const makeTok = (
 const RHYTHM_COMPOSER_PRESETS: RhythmPreset[] = [
   {
     id: 'quarters-rests',
-    label: 'Noires & silences propres',
+    label: 'Noires et silences',
     timeSig: '4/4',
     bpm: 76,
     source: 'musictheory.net',
-    description: 'Alterne noires pleines et soupirs nets pour maîtriser l’étouffement sur les temps.',
+    description: 'Des noires et des soupirs : coupe chaque note net.',
     buildBars: () => [
       {
         id: nextId('bar'),
@@ -387,11 +352,11 @@ const RHYTHM_COMPOSER_PRESETS: RhythmPreset[] = [
   },
   {
     id: 'rock-eighths',
-    label: 'Croches égales rock/pop',
+    label: 'Croches rock',
     timeSig: '4/4',
     bpm: 88,
     source: 'Figure courante, écrite pour Bass Cours',
-    description: 'Pulsation de 8 croches régulières « 1 & 2 & 3 & 4 & » en alternance index–majeur.',
+    description: 'Huit croches égales : 1 et 2 et 3 et 4 et. Alterne index et majeur.',
     buildBars: () => [
       {
         id: nextId('bar'),
@@ -403,11 +368,11 @@ const RHYTHM_COMPOSER_PRESETS: RhythmPreset[] = [
   },
   {
     id: 'motown-dotted',
-    label: 'Noire pointée + croche (Soul)',
+    label: 'Noire pointée, croche',
     timeSig: '4/4',
     bpm: 92,
     source: 'Figure courante, écrite pour Bass Cours',
-    description: 'Figure « ♩. ♪ » (3 croches tenues + relance sur le « & ») typique des grooves soul/pop.',
+    description: 'Une note longue, puis une courte sur le « et » : très courant en soul et en pop.',
     buildBars: () => [
       {
         id: nextId('bar'),
@@ -422,11 +387,11 @@ const RHYTHM_COMPOSER_PRESETS: RhythmPreset[] = [
   },
   {
     id: 'funk-syncopation',
-    label: 'Syncopes & notes mortes funk',
+    label: 'Funk et notes fantômes',
     timeSig: '4/4',
     bpm: 84,
     source: 'Figure courante, écrite pour Bass Cours',
-    description: 'Mélange accents sur les temps, doubles-croches et notes mortes (X) sèches.',
+    description: 'Des accents, des doubles croches et des notes fantômes.',
     buildBars: () => [
       {
         id: nextId('bar'),
@@ -446,11 +411,11 @@ const RHYTHM_COMPOSER_PRESETS: RhythmPreset[] = [
   },
   {
     id: 'shuffle-12-8',
-    label: 'Shuffle ternaire (12/8)',
+    label: 'Shuffle en 12/8',
     timeSig: '12/8',
     bpm: 96,
     source: 'Open Music Theory (Compound Meter)',
-    description: 'Mesure composée à 4 temps ternaires (noire + croche par temps : « 1 & a »).',
+    description: 'Long, court, sur chaque temps.',
     buildBars: () => [
       {
         id: nextId('bar'),
@@ -492,7 +457,6 @@ export interface RhythmComposerLabProps {
   onLaunchExercise: (ctx: ActiveCourseExerciseContext, initialBpm?: number) => void;
   currentSongTitle?: string;
   currentSongTotalBars?: number;
-  defaultOpen?: boolean;
   onExtractCurrentSongBars?: (
     startBar1Based: number,
     endBar1Based: number
@@ -503,11 +467,9 @@ export function RhythmComposerLab({
   onLaunchExercise,
   currentSongTitle,
   currentSongTotalBars = 0,
-  defaultOpen = false,
   onExtractCurrentSongBars,
 }: RhythmComposerLabProps) {
-  const [expanded, setExpanded] = useState(defaultOpen);
-  const [title, setTitle] = useState('Mon rythme personnalisé');
+  const [title, setTitle] = useState('Mon rythme');
   const [timeSig, setTimeSig] = useState<RhythmTimeSig>('4/4');
   const [bpm, setBpm] = useState(84);
   const [stringNum, setStringNum] = useState<OpenStringNum>(4);
@@ -575,7 +537,7 @@ export function RhythmComposerLab({
     const incomingBeats = def.beats;
     if (usedInActiveBar + incomingBeats > meta.capacityQuarter + 0.02) {
       setStatusMessage(
-        `Mesure ${safeActiveBarIdx + 1} presque pleine (${usedInActiveBar.toFixed(2).replace('.00', '')}/${meta.capacityQuarter} t). Ajoute une nouvelle mesure ou retire un élément.`
+        `Il ne reste pas assez de place dans la mesure ${safeActiveBarIdx + 1}. Ajoute une mesure, ou retire une note.`
       );
       return;
     }
@@ -645,7 +607,7 @@ export function RhythmComposerLab({
 
   const handleAddBar = () => {
     if (bars.length >= 4) {
-      setStatusMessage('Maximum 4 mesures par exercice personnalisé pour boucler efficacement.');
+      setStatusMessage('4 mesures au maximum.');
       return;
     }
     const next = [...bars, { id: nextId('bar'), tokens: [] }];
@@ -694,7 +656,7 @@ export function RhythmComposerLab({
     const next = [entry, ...savedRhythms].slice(0, 20);
     setSavedRhythms(next);
     saveCustomRhythmsToStorage(next);
-    setStatusMessage(`« ${cleanName} » sauvegardé localement.`);
+    setStatusMessage(`« ${cleanName} » est gardé dans tes rythmes.`);
   };
 
   const handleDeleteSaved = (id: string) => {
@@ -709,7 +671,7 @@ export function RhythmComposerLab({
     const end = Math.max(start, Math.min(start + 3, Math.floor(extractEnd)));
     const extracted = onExtractCurrentSongBars(start, end);
     if (!extracted || extracted.bars.length === 0) {
-      setStatusMessage('Aucun morceau actif à extraire. Ouvre un morceau dans le lecteur.');
+      setStatusMessage('Ouvre d’abord un morceau dans le lecteur.');
       return;
     }
     stopPreview();
@@ -722,7 +684,7 @@ export function RhythmComposerLab({
     setSelectedTokenId(null);
     setKeepPitches(true);
     setStatusMessage(
-      `${extracted.bars.length} mesure(s) importée(s) depuis « ${extracted.label} ». Tu peux maintenant simplifier, passer sur corde à vide ou boucler !`
+      `Rythme repris de « ${extracted.label} ». Simplifie-le, ou joue-le sur une corde à vide.`
     );
   };
 
@@ -796,7 +758,7 @@ export function RhythmComposerLab({
       weekNum: 0,
       sessionId: 'RYTHME-COMPOSE',
       exerciseName: title.trim() || 'Rythme personnalisé',
-      description: `Exercice rythmique composé en ${timeSig} (${bars.length} mesure(s)). Travaille avec le métronome et le décompte automatique avant d’accélérer.`,
+      description: `Ton rythme, en ${timeSig}, sur ${bars.length} mesure${bars.length > 1 ? 's' : ''}. Commence à la vitesse la plus lente.`,
       paliers: [Math.max(40, bpm - 16), Math.max(45, bpm - 8), bpm, Math.min(180, bpm + 10)],
       activeBpm: bpm,
       alphaTex,
@@ -804,585 +766,177 @@ export function RhythmComposerLab({
     onLaunchExercise(ctx, bpm);
   };
 
-  const fillPct = Math.min(100, Math.round((usedInActiveBar / meta.capacityQuarter) * 100));
   const isExactFull = Math.abs(usedInActiveBar - meta.capacityQuarter) < 0.03;
+  const beats = (q: number) => q.toFixed(2).replace(/0+$/, '').replace(/\.$/, '').replace('.', ',');
+  const loadPreset = (preset: RhythmPreset) => {
+    stopPreview();
+    setHistory((prev) => [...prev.slice(-19), bars]);
+    setTimeSig(preset.timeSig);
+    setBpm(preset.bpm);
+    setTitle(preset.label);
+    setBars(preset.buildBars());
+    setActiveBarIdx(0);
+    setSelectedTokenId(null);
+    setKeepPitches(false);
+    setStatusMessage(preset.description);
+  };
+  const openSaved = (item: SavedCustomRhythm) => {
+    stopPreview();
+    setTitle(item.name);
+    setTimeSig(item.timeSig);
+    setBpm(item.bpm);
+    setStringNum(item.stringNum);
+    setKeepPitches(item.keepPitches);
+    setBars(item.bars);
+    setActiveBarIdx(0);
+    setSelectedTokenId(null);
+  };
 
   return (
-    <section className="overflow-hidden rounded-xl border border-indigo-500/35 bg-[#12111d]">
-      <button
-        type="button"
-        onClick={() => setExpanded((v) => !v)}
-        aria-expanded={expanded}
-        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-indigo-500/10"
-      >
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <Music className="h-4 w-4 shrink-0 text-indigo-300" />
-            <h3 className="text-sm font-semibold text-white">
-              Atelier Compositeur de Rythme &amp; Métronome
-            </h3>
-            <span className="rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-200">
-              Interactif
-            </span>
-          </div>
-          <p className="mt-0.5 text-xs text-indigo-100/75">
-            Écris ton propre rythme brique par brique, importe un passage d’un morceau et travaille-le avec le métronome.
-          </p>
+    <div className="space-y-7">
+      <section>
+        <h2 className="text-section font-bold text-white">Partir d’un modèle</h2>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {RHYTHM_COMPOSER_PRESETS.map((preset) => <button key={preset.id} type="button" className="btn btn-secondary" onClick={() => loadPreset(preset)}>{preset.label}</button>)}
         </div>
-        {expanded ? (
-          <ChevronUp className="h-4 w-4 shrink-0 text-indigo-200" />
-        ) : (
-          <ChevronDown className="h-4 w-4 shrink-0 text-indigo-200" />
+        {savedRhythms.length > 0 && (
+          <>
+            <h3 className="mt-4 text-lead font-semibold text-white">Tes rythmes</h3>
+            <ul className="mt-1 divide-y divide-line">
+              {savedRhythms.map((item) => (
+                <li key={item.id} className="flex items-center gap-2">
+                  <button type="button" onClick={() => openSaved(item)} className="min-h-12 min-w-0 flex-1 truncate text-left text-base text-ink hover:text-white">{item.name} <span className="text-sm text-muted">{item.timeSig}, {item.bpm} BPM</span></button>
+                  <button type="button" className="btn btn-quiet min-w-11" aria-label={`Supprimer « ${item.name} »`} onClick={() => handleDeleteSaved(item.id)}><Trash2 className="h-5 w-5" /></button>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
-      </button>
-
-      {expanded && (
-        <div className="space-y-4 border-t border-indigo-500/25 px-4 py-4">
-          {/* Top bar: Title, Time Signature, BPM, Target String, Metronome mode */}
-          <div className="grid grid-cols-1 gap-3 rounded-lg border border-[#2a2740] bg-[#0c0b14] p-3 lg:grid-cols-12">
-            <div className="lg:col-span-4">
-              <label className="block text-[10px] font-medium uppercase tracking-wide text-[#a39bb8]">
-                Titre de l’exercice
-              </label>
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                className="mt-1 w-full rounded-md border border-[#2f2a47] bg-[#161426] px-2.5 py-1.5 text-xs text-white focus:border-indigo-400 focus:outline-none"
-                placeholder="Ex. Mon groove syncopé"
-              />
+        {onExtractCurrentSongBars && currentSongTotalBars > 0 && (
+          <details className="mt-3">
+            <summary className="inline-flex min-h-11 cursor-pointer items-center text-base font-semibold text-accent-ink">Reprendre le rythme de « {currentSongTitle} »</summary>
+            <div className="flex flex-wrap items-center gap-2 text-base text-ink">
+              <label className="flex items-center gap-2">De la mesure <input type="number" min={1} max={currentSongTotalBars} value={extractStart} onChange={(e) => setExtractStart(Number(e.target.value) || 1)} className="field w-20" /></label>
+              <label className="flex items-center gap-2">à la mesure <input type="number" min={extractStart} max={currentSongTotalBars} value={extractEnd} onChange={(e) => setExtractEnd(Number(e.target.value) || extractStart)} className="field w-20" /></label>
+              <button type="button" className="btn btn-secondary" onClick={handleExtractFromSong}>Reprendre</button>
             </div>
+          </details>
+        )}
+      </section>
 
-            <div className="lg:col-span-2">
-              <label className="block text-[10px] font-medium uppercase tracking-wide text-[#a39bb8]">
-                Signature
-              </label>
-              <select
-                value={timeSig}
-                onChange={(e) => setTimeSig(e.target.value as RhythmTimeSig)}
-                className="mt-1 w-full rounded-md border border-[#2f2a47] bg-[#161426] px-2 py-1.5 text-xs font-semibold text-white focus:border-indigo-400 focus:outline-none"
-              >
-                <option value="4/4">4/4</option>
-                <option value="3/4">3/4</option>
-                <option value="6/8">6/8</option>
-                <option value="12/8">12/8</option>
-              </select>
-            </div>
-
-            <div className="lg:col-span-2">
-              <label className="block text-[10px] font-medium uppercase tracking-wide text-[#a39bb8]">
-                Tempo ({bpm} BPM)
-              </label>
-              <input
-                type="range"
-                min={40}
-                max={180}
-                value={bpm}
-                onChange={(e) => setBpm(Number(e.target.value))}
-                className="mt-2.5 w-full accent-indigo-400"
-              />
-            </div>
-
-            <div className="lg:col-span-2">
-              <label className="block text-[10px] font-medium uppercase tracking-wide text-[#a39bb8]">
-                Métronome
-              </label>
-              <select
-                value={metronomePattern}
-                onChange={(e) => setMetronomePattern(e.target.value as MetronomePattern)}
-                className="mt-1 w-full rounded-md border border-[#2f2a47] bg-[#161426] px-2 py-1.5 text-xs text-white focus:border-indigo-400 focus:outline-none"
-              >
-                <option value="all">Tous les temps</option>
-                <option value="backbeat_24">Backbeat 2 &amp; 4</option>
-                <option value="downbeat_only">Temps 1 seul</option>
-              </select>
-            </div>
-
-            <div className="lg:col-span-2">
-              <label className="block text-[10px] font-medium uppercase tracking-wide text-[#a39bb8]">
-                Corde à vide
-              </label>
-              <div className="mt-1 flex rounded-md border border-[#2f2a47] bg-[#161426] p-0.5">
-                {OPEN_STRING_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.stringNum}
-                    type="button"
-                    onClick={() => {
-                      setStringNum(opt.stringNum);
-                      setKeepPitches(false);
-                    }}
-                    className={`flex-1 rounded py-1 text-[10px] font-semibold transition-colors ${
-                      !keepPitches && stringNum === opt.stringNum
-                        ? 'bg-indigo-600 text-white'
-                        : 'text-[#a39bb8] hover:text-white'
-                    }`}
-                  >
-                    {opt.noteFr}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Import rhythm from currently open song + Presets */}
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-            {onExtractCurrentSongBars && (
-              <div className="flex flex-wrap items-end gap-2 rounded-lg border border-emerald-500/25 bg-[#0e1715] p-2.5 lg:col-span-5">
-                <div className="min-w-0 flex-1">
-                  <div className="text-[10px] font-semibold uppercase tracking-wide text-emerald-300">
-                    Importer d’un morceau ouvert
-                  </div>
-                  <div className="truncate text-[11px] text-emerald-100/80">
-                    {currentSongTitle
-                      ? `${currentSongTitle}${currentSongTotalBars > 0 ? ` (${currentSongTotalBars} m.)` : ''}`
-                      : 'Ouvre un morceau dans le Lecteur'}
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] text-[#9ec4bd]">m.</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={Math.max(1, currentSongTotalBars || 999)}
-                    value={extractStart}
-                    onChange={(e) => setExtractStart(Number(e.target.value) || 1)}
-                    className="w-12 rounded border border-emerald-500/35 bg-[#0a1211] px-1.5 py-1 text-center font-mono text-[11px] text-white"
-                  />
-                  <span className="text-[10px] text-[#9ec4bd]">à</span>
-                  <input
-                    type="number"
-                    min={extractStart}
-                    max={Math.max(extractStart, currentSongTotalBars || 999)}
-                    value={extractEnd}
-                    onChange={(e) => setExtractEnd(Number(e.target.value) || extractStart)}
-                    className="w-12 rounded border border-emerald-500/35 bg-[#0a1211] px-1.5 py-1 text-center font-mono text-[11px] text-white"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleExtractFromSong}
-                    className="rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-500"
-                  >
-                    Extraire
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div
-              className={`rounded-lg border border-[#2a2740] bg-[#0e0d18] p-2.5 ${
-                onExtractCurrentSongBars ? 'lg:col-span-7' : 'lg:col-span-12'
-              }`}
-            >
-              <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-indigo-200/80">
-                Modèles classiques sourcés (charger en 1 clic)
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {RHYTHM_COMPOSER_PRESETS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => {
-                      stopPreview();
-                      setHistory((prev) => [...prev.slice(-19), bars]);
-                      setTimeSig(preset.timeSig);
-                      setBpm(preset.bpm);
-                      setTitle(preset.label);
-                      setBars(preset.buildBars());
-                      setActiveBarIdx(0);
-                      setSelectedTokenId(null);
-                      setKeepPitches(false);
-                      setStatusMessage(`${preset.description} — Source : ${preset.source}`);
-                    }}
-                    className="rounded-md border border-[#342f54] bg-[#18162a] px-2 py-1 text-[11px] font-medium text-[#d8d3f2] transition-colors hover:border-indigo-400 hover:text-white"
-                    title={`${preset.description} (${preset.source})`}
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Element building blocks palette */}
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-              <span className="font-semibold text-white">
-                Clique pour ajouter un élément à la mesure {safeActiveBarIdx + 1} :
-              </span>
-              <span className="font-mono text-[10px] text-indigo-200/80">{meta.hint}</span>
-            </div>
-            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-12">
-              {RHYTHM_PALETTE.map((def) => (
-                <button
-                  key={def.id}
-                  type="button"
-                  onClick={() => handleAddElement(def)}
-                  className={`flex flex-col items-center justify-center rounded-lg border px-1.5 py-2 text-center transition-colors ${
-                    def.kind === 'rest'
-                      ? 'border-[#333044] bg-[#141320] text-[#b4aecb] hover:border-amber-400/60 hover:text-white'
-                      : 'border-indigo-500/30 bg-[#18162b] text-white hover:border-indigo-400 hover:bg-indigo-500/20'
-                  }`}
-                  title={`${def.label} — ${def.sourceNote}`}
-                >
-                  <span className="text-base leading-none">{def.symbol}</span>
-                  <span className="mt-1 text-[10px] font-medium leading-tight">{def.label}</span>
-                  <span className="font-mono text-[9px] text-[#9c94b8]">{def.sourceNote}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Editable Measure Grid */}
-          <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {bars.map((b, bi) => {
-                  const used = b.tokens.reduce((s, t) => s + tokenQuarterDuration(t), 0);
-                  const active = bi === safeActiveBarIdx;
-                  return (
-                    <button
-                      key={b.id}
-                      type="button"
-                      onClick={() => {
-                        setActiveBarIdx(bi);
-                        setSelectedTokenId(null);
-                      }}
-                      className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                        active
-                          ? 'border-indigo-400 bg-indigo-600/30 text-white'
-                          : 'border-[#2f2a47] bg-[#151323] text-[#b8b0cc] hover:text-white'
-                      }`}
-                    >
-                      Mesure {bi + 1} · {used.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')}/{meta.capacityQuarter}
-                    </button>
-                  );
-                })}
-                {bars.length < 4 && (
-                  <button
-                    type="button"
-                    onClick={handleAddBar}
-                    className="inline-flex items-center gap-1 rounded-md border border-dashed border-indigo-400/50 px-2 py-1 text-[11px] text-indigo-200 hover:bg-indigo-500/10"
-                  >
-                    <Plus className="h-3 w-3" />
-                    Mesure
-                  </button>
-                )}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
-                <button
-                  type="button"
-                  onClick={handleUndo}
-                  disabled={history.length === 0}
-                  className="inline-flex items-center gap-1 rounded border border-[#2f2a47] bg-[#151323] px-2 py-1 text-[#c6bed8] hover:text-white disabled:opacity-40"
-                >
-                  <Undo2 className="h-3 w-3" />
-                  Annuler
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDuplicateBar}
-                  disabled={bars.length >= 4}
-                  className="rounded border border-[#2f2a47] bg-[#151323] px-2 py-1 text-[#c6bed8] hover:text-white disabled:opacity-40"
-                >
-                  Dupliquer
-                </button>
-                <button
-                  type="button"
-                  onClick={handleClearBar}
-                  className="rounded border border-[#2f2a47] bg-[#151323] px-2 py-1 text-[#c6bed8] hover:text-white"
-                >
-                  Vider
-                </button>
-                {bars.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={handleRemoveBar}
-                    className="rounded border border-rose-500/35 bg-rose-500/10 px-2 py-1 text-rose-200 hover:bg-rose-500/20"
-                  >
-                    Suppr. m.{safeActiveBarIdx + 1}
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Active measure fill meter */}
-            <div className="space-y-1">
-              <div className="h-2 overflow-hidden rounded-full bg-[#1a1829]">
-                <div
-                  className={`h-full transition-all duration-150 ${
-                    isExactFull ? 'bg-emerald-400' : usedInActiveBar > meta.capacityQuarter ? 'bg-rose-400' : 'bg-indigo-400'
-                  }`}
-                  style={{ width: `${fillPct}%` }}
-                />
-              </div>
-              <div className="flex items-center justify-between text-[10px]">
-                <span className={isExactFull ? 'text-emerald-300' : 'text-[#a39bb8]'}>
-                  {isExactFull
-                    ? `Mesure complète (${meta.capacityQuarter} temps)`
-                    : `Remplissage : ${usedInActiveBar.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')} / ${meta.capacityQuarter} temps (le reste sera complété en silences sur la partition)`}
-                </span>
-                {keepPitches && (
-                  <button
-                    type="button"
-                    onClick={() => setKeepPitches(false)}
-                    className="text-emerald-300 underline hover:text-emerald-200"
-                  >
-                    Notes du morceau actives — passer en corde à vide
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Tokens timeline strip */}
-            <div className="flex min-h-[68px] flex-wrap items-stretch gap-1.5 rounded-lg border border-[#2a2740] bg-[#0a0912] p-2">
-              {activeBar && activeBar.tokens.length > 0 ? (
-                activeBar.tokens.map((tok) => {
-                  const isSel = tok.id === selectedTokenId;
-                  const isPlaying = playingTokenKey === `${safeActiveBarIdx}:${tok.id}`;
-                  const q = tokenQuarterDuration(tok);
-                  return (
-                    <button
-                      key={tok.id}
-                      type="button"
-                      onClick={() => setSelectedTokenId(isSel ? null : tok.id)}
-                      style={{ flexGrow: Math.max(1, Math.round(q * 4)) }}
-                      className={`flex min-w-[44px] flex-col items-center justify-center rounded-md border px-2 py-1.5 transition-all ${
-                        isPlaying
-                          ? 'scale-[1.03] border-emerald-300 bg-emerald-500/30 text-white shadow-[0_0_10px_rgba(52,211,153,0.4)]'
-                          : isSel
-                          ? 'border-indigo-300 bg-indigo-500/30 text-white'
-                          : tok.kind === 'rest'
-                          ? 'border-[#2f2c40] bg-[#141320] text-[#9d96b6] hover:border-amber-400/50'
-                          : 'border-indigo-500/35 bg-[#1b1830] text-white hover:border-indigo-400'
-                      }`}
-                      title="Cliquer pour modifier (accent, note morte, liaison, supprimer)"
-                    >
-                      <span className="text-lg leading-none">
-                        {tok.accent && tok.kind === 'note' ? '>' : ''}
-                        {tokenDisplaySymbol(tok)}
-                        {tok.tie && tok.kind === 'note' ? '⌒' : ''}
-                      </span>
-                      <span className="mt-0.5 font-mono text-[9px] text-[#b4adc9]">
-                        {tok.kind === 'note' && keepPitches && typeof tok.fret === 'number'
-                          ? `c.${tok.fret}`
-                          : `${q.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')}t`}
-                      </span>
-                    </button>
-                  );
-                })
-              ) : (
-                <div className="flex w-full items-center justify-center text-xs text-[#7d7696]">
-                  Mesure vide — clique sur les éléments rythmiques ci-dessus pour écrire ton motif.
-                </div>
-              )}
-            </div>
-
-            {/* Selected token modifiers */}
-            {selectedToken && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-400/40 bg-indigo-500/10 px-3 py-2 text-[11px]">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-semibold text-indigo-200">Élément sélectionné :</span>
-                  {selectedToken.kind === 'note' && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => handleUpdateSelectedToken({ accent: !selectedToken.accent })}
-                        className={`rounded border px-2 py-0.5 font-medium ${
-                          selectedToken.accent
-                            ? 'border-amber-400 bg-amber-500/25 text-amber-100'
-                            : 'border-[#3a3558] text-[#c8c1de]'
-                        }`}
-                      >
-                        Accent (&gt;)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleUpdateSelectedToken({ ghost: !selectedToken.ghost })}
-                        className={`rounded border px-2 py-0.5 font-medium ${
-                          selectedToken.ghost
-                            ? 'border-rose-400 bg-rose-500/25 text-rose-100'
-                            : 'border-[#3a3558] text-[#c8c1de]'
-                        }`}
-                      >
-                        Note morte (X)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleUpdateSelectedToken({ tie: !selectedToken.tie })}
-                        className={`rounded border px-2 py-0.5 font-medium ${
-                          selectedToken.tie
-                            ? 'border-emerald-400 bg-emerald-500/25 text-emerald-100'
-                            : 'border-[#3a3558] text-[#c8c1de]'
-                        }`}
-                      >
-                        Liée (⌒)
-                      </button>
-                    </>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleUpdateSelectedToken({
-                        kind: selectedToken.kind === 'note' ? 'rest' : 'note',
-                      })
-                    }
-                    className="rounded border border-[#3a3558] px-2 py-0.5 text-[#c8c1de] hover:text-white"
-                  >
-                    {selectedToken.kind === 'note' ? 'Convertir en silence' : 'Convertir en note'}
-                  </button>
-                </div>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => handleMoveSelected(-1)}
-                    className="rounded border border-[#3a3558] p-1 text-[#c8c1de] hover:text-white"
-                    title="Déplacer à gauche"
-                  >
-                    <ArrowLeft className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleMoveSelected(1)}
-                    className="rounded border border-[#3a3558] p-1 text-[#c8c1de] hover:text-white"
-                    title="Déplacer à droite"
-                  >
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleDeleteSelected}
-                    className="rounded border border-rose-500/40 bg-rose-500/15 p-1 text-rose-200 hover:bg-rose-500/30"
-                    title="Supprimer cet élément"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {statusMessage && (
-            <p className="rounded-md border border-indigo-400/30 bg-indigo-500/10 px-3 py-1.5 text-[11px] text-indigo-100">
-              {statusMessage}
-            </p>
-          )}
-
-          {/* Action bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-indigo-500/20 pt-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={isPreviewPlaying ? stopPreview : startLoopPreview}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-white transition-colors ${
-                  isPreviewPlaying
-                    ? 'bg-amber-600 hover:bg-amber-500'
-                    : 'bg-indigo-600 hover:bg-indigo-500'
-                }`}
-              >
-                {isPreviewPlaying ? (
-                  <>
-                    <Square className="h-3.5 w-3.5 fill-current" />
-                    Stop écoute
-                  </>
-                ) : (
-                  <>
-                    <Volume2 className="h-3.5 w-3.5" />
-                    Écouter en boucle + métronome
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleOpenInAlphaTab}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-500"
-              >
-                <Play className="h-3.5 w-3.5 fill-current" />
-                Ouvrir sur la partition + métronome
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleSaveCustomRhythm}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#363152] bg-[#171526] px-3 py-2 text-xs font-medium text-[#d7d1f0] hover:border-indigo-400 hover:text-white"
-            >
-              <BookmarkPlus className="h-3.5 w-3.5" />
-              Sauvegarder
-            </button>
-          </div>
-
-          {/* Saved custom rhythms */}
-          {savedRhythms.length > 0 && (
-            <div className="space-y-1.5 rounded-lg border border-[#2a2740] bg-[#0e0d18] p-2.5">
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-[#a39bb8]">
-                Mes rythmes sauvegardés ({savedRhythms.length})
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {savedRhythms.map((item) => (
-                  <div
-                    key={item.id}
-                    className="inline-flex items-center gap-1 rounded-md border border-[#342f54] bg-[#18162a] pl-2 pr-1 py-1 text-[11px]"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        stopPreview();
-                        setTitle(item.name);
-                        setTimeSig(item.timeSig);
-                        setBpm(item.bpm);
-                        setStringNum(item.stringNum);
-                        setKeepPitches(item.keepPitches);
-                        setBars(item.bars);
-                        setActiveBarIdx(0);
-                        setSelectedTokenId(null);
-                      }}
-                      className="font-medium text-[#e0dcfa] hover:text-white"
-                    >
-                      {item.name} ({item.timeSig} · {item.bpm})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteSaved(item.id)}
-                      className="rounded p-0.5 text-[#7e779c] hover:text-rose-300"
-                      title="Supprimer"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Verified pedagogical sources */}
-          <div className="rounded-lg border border-[#27243a] bg-[#0b0a12] p-3">
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-[#a39bb8]">
-              Pour aller plus loin
-            </div>
-            <div className="mt-1.5 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-              {VERIFIED_RHYTHM_SOURCES.map((src) => (
-                <a
-                  key={src.id}
-                  href={src.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="group flex items-start justify-between gap-2 rounded border border-[#242136] bg-[#12111d] px-2.5 py-1.5 text-[10px] transition-colors hover:border-indigo-400/50"
-                >
-                  <span className="min-w-0">
-                    <span className="font-semibold text-indigo-200 group-hover:text-white">
-                      {src.title}
-                    </span>
-                    <span className="block text-[#9e96b8]">{src.focus}</span>
-                  </span>
-                  <ExternalLink className="mt-0.5 h-3 w-3 shrink-0 text-[#7d7698] group-hover:text-indigo-300" />
-                </a>
-              ))}
-            </div>
-          </div>
+      <section className="card">
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Mesures">
+          {bars.map((b, bi) => (
+            <button key={b.id} type="button" className="btn btn-secondary" aria-pressed={bi === safeActiveBarIdx} onClick={() => { setActiveBarIdx(bi); setSelectedTokenId(null); }}>Mesure {bi + 1}</button>
+          ))}
+          {bars.length < 4 && <button type="button" className="btn btn-quiet" onClick={handleAddBar}><Plus className="h-5 w-5" /> Ajouter</button>}
+          <button type="button" className="btn btn-quiet ml-auto" onClick={handleUndo} disabled={history.length === 0}><Undo2 className="h-5 w-5" /> Annuler</button>
         </div>
-      )}
-    </section>
+
+        <div className="mt-4 flex min-h-[92px] flex-wrap items-stretch gap-2 rounded-xl bg-bg p-2">
+          {activeBar && activeBar.tokens.length > 0 ? activeBar.tokens.map((tok) => {
+            const selected = tok.id === selectedTokenId;
+            const playing = playingTokenKey === `${safeActiveBarIdx}:${tok.id}`;
+            const q = tokenQuarterDuration(tok);
+            return (
+              <button
+                key={tok.id} type="button" aria-pressed={selected}
+                aria-label={`${tok.kind === 'rest' ? 'Silence' : tok.ghost ? 'Note fantôme' : 'Note'}, ${beats(q)} temps${tok.accent ? ', accentuée' : ''}${tok.tie ? ', tenue' : ''}`}
+                onClick={() => setSelectedTokenId(selected ? null : tok.id)}
+                style={{ flexGrow: Math.max(1, Math.round(q * 4)) }}
+                className={`flex min-w-12 flex-col items-center justify-center rounded-lg px-1 py-1 ${playing ? 'bg-accent text-white ring-2 ring-accent-ink' : selected ? 'bg-raised text-white ring-2 ring-accent-ink' : tok.kind === 'rest' ? 'bg-surface text-muted' : 'bg-raised text-white'}`}
+              >
+                <RhythmGlyph kind={tok.kind} denom={tok.denom} dotted={tok.dotted} triplet={tok.tuplet3} muted={tok.ghost} />
+                <span className="text-sm text-muted">{tok.accent ? 'fort' : tok.tie ? 'tenue' : tok.kind === 'note' && keepPitches && typeof tok.fret === 'number' ? `case ${tok.fret}` : `${beats(q)} t.`}</span>
+              </button>
+            );
+          }) : <p className="flex w-full items-center justify-center text-base text-muted">Mesure vide. Touche une figure ci-dessous pour l’ajouter.</p>}
+        </div>
+        <p className={`mt-2 text-base ${isExactFull ? 'text-success' : 'text-muted'}`}>
+          {isExactFull ? 'La mesure est pleine.' : `${beats(usedInActiveBar)} temps sur ${meta.capacityQuarter}. Le reste sera du silence.`}
+        </p>
+
+        {selectedToken && (
+          <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Changer la figure choisie">
+            {selectedToken.kind === 'note' && (
+              <>
+                <button type="button" className="btn btn-secondary" aria-pressed={Boolean(selectedToken.accent)} onClick={() => handleUpdateSelectedToken({ accent: !selectedToken.accent })}>Plus fort</button>
+                <button type="button" className="btn btn-secondary" aria-pressed={Boolean(selectedToken.ghost)} onClick={() => handleUpdateSelectedToken({ ghost: !selectedToken.ghost })}>Étouffée</button>
+                <button type="button" className="btn btn-secondary" aria-pressed={Boolean(selectedToken.tie)} onClick={() => handleUpdateSelectedToken({ tie: !selectedToken.tie })}>Tenir la note d’avant</button>
+              </>
+            )}
+            <button type="button" className="btn btn-secondary" onClick={() => handleUpdateSelectedToken({ kind: selectedToken.kind === 'note' ? 'rest' : 'note' })}>{selectedToken.kind === 'note' ? 'En silence' : 'En note'}</button>
+            <button type="button" className="btn btn-quiet min-w-11" aria-label="Déplacer à gauche" onClick={() => handleMoveSelected(-1)}><ArrowLeft className="h-5 w-5" /></button>
+            <button type="button" className="btn btn-quiet min-w-11" aria-label="Déplacer à droite" onClick={() => handleMoveSelected(1)}><ArrowRight className="h-5 w-5" /></button>
+            <button type="button" className="btn btn-quiet min-w-11" aria-label="Supprimer cette figure" onClick={handleDeleteSelected}><Trash2 className="h-5 w-5" /></button>
+          </div>
+        )}
+
+        <h2 className="mt-5 text-lead font-semibold text-white">Ajouter une figure</h2>
+        {(['note', 'rest'] as const).map((kind) => (
+          <div key={kind} className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-9" role="group" aria-label={kind === 'note' ? 'Notes' : 'Silences'}>
+            {RHYTHM_PALETTE.filter((d) => d.kind === kind).map((def) => (
+              <button key={def.id} type="button" onClick={() => handleAddElement(def)} className={`flex min-h-24 flex-col items-center justify-start rounded-xl bg-raised px-1 py-2 text-center hover:bg-line ${kind === 'rest' ? 'text-muted' : 'text-white'}`}>
+                <RhythmGlyph kind={def.kind} denom={def.denom} dotted={def.dotted} triplet={Boolean(def.tuplet3Count)} />
+                <span className="text-sm leading-tight text-ink">{def.label}</span>
+                <span className="text-sm leading-tight text-muted">{def.sourceNote}</span>
+              </button>
+            ))}
+          </div>
+        ))}
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button type="button" className="btn btn-quiet -ml-2" onClick={handleDuplicateBar} disabled={bars.length >= 4}>Copier la mesure</button>
+          <button type="button" className="btn btn-quiet" onClick={handleClearBar}>Vider la mesure</button>
+          {bars.length > 1 && <button type="button" className="btn btn-quiet" onClick={handleRemoveBar}>Supprimer la mesure</button>}
+        </div>
+      </section>
+
+      {statusMessage && <p role="status" className="rounded-xl bg-raised px-5 py-3 text-base leading-relaxed text-ink">{statusMessage}</p>}
+
+      <section className="grid gap-4 sm:grid-cols-2">
+        <label className="block text-base text-muted">Mesure
+          <select value={timeSig} onChange={(e) => setTimeSig(e.target.value as RhythmTimeSig)} className="field mt-1 block w-full">
+            <option value="4/4">4/4</option><option value="3/4">3/4</option><option value="6/8">6/8</option><option value="12/8">12/8</option>
+          </select>
+          <span className="mt-1 block text-sm">{meta.hint}</span>
+        </label>
+        <label className="block text-base text-muted">Vitesse : <strong className="text-white">{bpm} BPM</strong>
+          <input type="range" min={40} max={180} value={bpm} onChange={(e) => setBpm(Number(e.target.value))} className="mt-3 block w-full accent-accent" />
+        </label>
+        <div role="group" aria-label="Corde à jouer">
+          <p className="text-base text-muted">Corde à vide</p>
+          <div className="mt-1 flex flex-wrap gap-2">
+            {OPEN_STRING_OPTIONS.map((opt) => <button key={opt.stringNum} type="button" className="btn btn-secondary min-w-14 px-3" aria-pressed={!keepPitches && stringNum === opt.stringNum} onClick={() => { setStringNum(opt.stringNum); setKeepPitches(false); }}>{opt.noteFr}</button>)}
+          </div>
+          {keepPitches && <p className="mt-1 text-sm text-muted">Pour l’instant : les notes du morceau. Touche une corde pour ne garder que le rythme.</p>}
+        </div>
+        <label className="block text-base text-muted">Le clic tombe sur
+          <select value={metronomePattern} onChange={(e) => setMetronomePattern(e.target.value as MetronomePattern)} className="field mt-1 block w-full">
+            <option value="all">tous les temps</option><option value="backbeat_24">les temps 2 et 4</option><option value="downbeat_only">le temps 1</option>
+          </select>
+        </label>
+        <label className="block text-base text-muted sm:col-span-2">Nom du rythme
+          <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} className="field mt-1 block w-full" />
+        </label>
+      </section>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="btn btn-primary" onClick={handleOpenInAlphaTab}><Play className="h-5 w-5" /> Jouer avec la tablature</button>
+        <button type="button" className="btn btn-secondary" onClick={isPreviewPlaying ? stopPreview : startLoopPreview}>{isPreviewPlaying ? <><Square className="h-5 w-5" /> Arrêter</> : <><Volume2 className="h-5 w-5" /> Écouter en boucle</>}</button>
+        <button type="button" className="btn btn-quiet" onClick={handleSaveCustomRhythm}>Garder ce rythme</button>
+      </div>
+
+      <details>
+        <summary className="inline-flex min-h-11 cursor-pointer items-center text-base font-semibold text-accent-ink">Pour aller plus loin</summary>
+        <ul className="divide-y divide-line">
+          {VERIFIED_RHYTHM_SOURCES.map((src) => (
+            <li key={src.id} className="py-3">
+              <a href={src.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-base font-semibold text-accent-ink underline">{src.title} <ExternalLink className="h-4 w-4" /></a>
+              <p className="text-base text-muted">{src.focus}</p>
+            </li>
+          ))}
+        </ul>
+      </details>
+    </div>
   );
 }

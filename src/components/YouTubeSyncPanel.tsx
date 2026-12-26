@@ -9,8 +9,6 @@ import {
   Pin,
   Sliders,
   Trash2,
-  Volume2,
-  VolumeX,
   WifiOff,
   X,
   Youtube,
@@ -30,6 +28,8 @@ export interface YouTubeMasterTickPayload {
   ytSec: number;
   tabSec: number;
   localRate: number;
+  /** Vitesse moyenne de la tablature pendant les 6 prochaines secondes de vidéo. */
+  aheadRate: number;
   ytRate: number;
   forceSnap?: boolean;
 }
@@ -102,6 +102,7 @@ function loadYouTubeIframeApi(): Promise<void> {
       script.async = true;
       script.onerror = () => {
         ytApiPromise = null;
+        script.remove();
         reject(new Error("Impossible de charger l'API YouTube."));
       };
       document.head.appendChild(script);
@@ -127,13 +128,11 @@ interface YouTubeSyncPanelProps {
   playCommandSeq?: number;
   isTabPlaying: boolean;
   playbackSpeed: number;
-  synthMutedForYoutube: boolean;
   onSelectVideo: (videoId: string) => void;
   onAddCustomVideo: (video: SongYoutubeVideo) => void;
   onOffsetChange: (nextOffsetSec: number) => void;
   onSyncPointsChange?: (nextPoints: SongVideoSyncPoint[]) => void;
   onJumpToSyncPoint?: (pt: SongVideoSyncPoint) => void;
-  onToggleMuteSynth: () => void;
   onYouTubePlayStateChange?: (playing: boolean) => void;
   onYouTubeMasterTick?: (payload: YouTubeMasterTickPayload) => void;
   onYouTubeReadyChange?: (status: YouTubeReadinessStatus) => void;
@@ -159,13 +158,11 @@ export function YouTubeSyncPanel({
   playCommandSeq = 0,
   isTabPlaying,
   playbackSpeed,
-  synthMutedForYoutube,
   onSelectVideo,
   onAddCustomVideo,
   onOffsetChange,
   onSyncPointsChange,
   onJumpToSyncPoint,
-  onToggleMuteSynth,
   onYouTubePlayStateChange,
   onYouTubeMasterTick,
   onYouTubeReadyChange,
@@ -189,6 +186,8 @@ export function YouTubeSyncPanel({
   const startWatchdogRef = useRef<number | null>(null);
   // Play was requested and no video has started yet: a replacement video must start by itself
   const wantsPlayRef = useRef(false);
+  /** Une vidéo qui vient d'être ouverte rejoint la partition ; ensuite, c'est la partition qui la suit. */
+  const joinTabRef = useRef(false);
   const videosRef = useRef(videos);
   const selectedVideoIdRef = useRef(selectedVideoId);
 
@@ -358,6 +357,17 @@ export function YouTubeSyncPanel({
     };
   }, []);
 
+  // Connecté au wifi mais sans internet, YouTube ne répond jamais : on n'attend pas plus de 6 secondes.
+  useEffect(() => {
+    if (!open || !isOnline || !selectedVideoId || ytReady || ytError) return;
+    const t = window.setTimeout(() => {
+      failedVideoIdsRef.current.add(selectedVideoId);
+      wantsPlayRef.current = false;
+      setYtError('La vidéo ne répond pas : tu joues avec les instruments.');
+    }, 6000);
+    return () => window.clearTimeout(t);
+  }, [open, isOnline, selectedVideoId, ytReady, ytError]);
+
   // Watchdog: never leave the overlay trapped in "Tampon…" while paused
   useEffect(() => {
     if (!ytBuffering || ytPlaying) return;
@@ -459,6 +469,8 @@ export function YouTubeSyncPanel({
               setYtBuffering(false);
               const player = createdPlayer;
               const videoId = selectedVideoIdRef.current;
+              // Arrivée trop tard : on joue déjà avec les instruments.
+              if (failedVideoIdsRef.current.has(videoId)) return;
               const videoChanged = videoId !== lastLoadedVideoRef.current;
               lastLoadedVideoRef.current = videoId;
               const startSec = resolveYoutubeTimeFromSyncPoints(
@@ -569,22 +581,23 @@ export function YouTubeSyncPanel({
                   `Aucune des ${failedVideoIdsRef.current.size} vidéos n’est lisible ici (code ${code ?? '?'}) — joue avec le son de la tablature ou colle un autre lien.`
                 );
               } else if (code === 101 || code === 150) {
-                setYtError(`Lecture intégrée bloquée par YouTube (code ${code}) — essayez une autre version ou un lien perso.`);
+                setYtError(`Lecture intégrée bloquée par YouTube (code ${code}) — essaie une autre version ou un lien perso.`);
               } else if (code === 100) {
-                setYtError('Vidéo introuvable ou privée (code 100) — essayez une autre version.');
+                setYtError('Vidéo introuvable ou privée (code 100) — essaie une autre version.');
               } else if (code === 2) {
                 setYtError('Identifiant YouTube invalide (code 2).');
               } else {
                 setYtError(
                   code
-                    ? `Flux YouTube bloqué (code ${code}) — essayez une autre version.`
-                    : 'Flux bloqué — essayez une autre version.'
+                    ? `Flux YouTube bloqué (code ${code}) — essaie une autre version.`
+                    : 'Flux bloqué — essaie une autre version.'
                 );
               }
             },
           },
         });
         playerRef.current = createdPlayer;
+        joinTabRef.current = true;
       })
       .catch((err) => {
         if (!cancelled) {
@@ -742,11 +755,23 @@ export function YouTubeSyncPanel({
         const actualTabSec = readAccurateTabSec();
         const drift = actualTabSec - targetTabSec;
         setLiveDriftSec(Math.round(drift * 100) / 100);
+        if (joinTabRef.current) {
+          // Elle charge encore sa position : sa première heure est fausse, la partition ne doit pas y sauter.
+          if (Math.abs(drift) > 1.15) {
+            if (now - lastAutoSeekAtRef.current > 1500) {
+              lastAutoSeekAtRef.current = now;
+              player.seekTo(resolveYoutubeTimeFromSyncPoints(actualTabSec, offsetSecRef.current, pts), true);
+            }
+            return;
+          }
+          joinTabRef.current = false;
+        }
 
         onYtMasterTickRef.current?.({
           ytSec: smoothYtSec,
           tabSec: targetTabSec,
           localRate,
+          aheadRate: Math.max(0.65, Math.min(1.5, (resolveTabTimeFromYoutubeSec(smoothYtSec + 6, offsetSecRef.current, pts) - targetTabSec) / 6)),
           ytRate,
         });
       } catch {
@@ -859,11 +884,11 @@ export function YouTubeSyncPanel({
 
   return (
     <section
-      className="rounded-xl border border-[#2b253d] bg-[#161320] px-3 py-2.5"
+      className="rounded-card bg-surface p-3"
       aria-label="Synchronisation vidéo YouTube"
     >
       {!isOnline ? (
-        <div className="flex items-center justify-between gap-2 text-xs text-amber-200">
+        <div className="flex items-center justify-between gap-2 text-sm text-warning">
           <div className="flex items-center gap-2">
             <WifiOff className="h-4 w-4 shrink-0" />
             <span>Hors ligne : la lecture YouTube reprendra au retour du réseau.</span>
@@ -871,39 +896,39 @@ export function YouTubeSyncPanel({
           <button
             type="button"
             onClick={onClose}
-            className="rounded border border-[#2b253d] p-1 text-[#8f86a8] hover:text-white"
+            className="btn btn-quiet min-w-11 px-0"
             aria-label="Fermer le panneau YouTube"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-5 w-5.5" />
           </button>
         </div>
       ) : (
         <div className="space-y-2.5">
           <div
-            className={`grid grid-cols-1 gap-3 items-center ${
+            className={`grid gap-3 items-center ${
               expandedSize
-                ? 'sm:grid-cols-[280px_1fr]'
-                : 'sm:grid-cols-[160px_1fr]'
+                ? 'grid-cols-1 sm:grid-cols-[280px_1fr]'
+                : 'grid-cols-[112px_1fr] sm:grid-cols-[160px_1fr]'
             }`}
           >
             {/* Compact Video embed */}
             <div className="relative">
               {selectedVideoId ? (
-                <div className="relative aspect-video w-full overflow-hidden rounded-lg border border-[#2b253d] bg-black">
+                <div className="relative aspect-video w-full overflow-hidden rounded-lg border border-line bg-black">
                   <div
                     ref={playerContainerRef}
                     className="h-full w-full [&>iframe]:h-full [&>iframe]:w-full"
                   />
                   {(!ytReady || ytBuffering) && !ytError && (
-                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/65 text-[10px] text-[#ede9f5]">
-                      <Loader2 className="mr-1 h-3 w-3 animate-spin text-[#c9a7eb]" />
+                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/65 text-sm text-ink">
+                      <Loader2 className="mr-1 h-5 w-5 animate-spin text-accent-ink" />
                       {ytBuffering ? 'Tampon…' : 'Vidéo…'}
                     </div>
                   )}
                 </div>
               ) : (
-                <div className="flex aspect-video w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-[#2b253d] bg-[#0d0b12]/70 px-2 text-center text-[10px] text-[#8f86a8]">
-                  <Youtube className="h-3.5 w-3.5 text-[#5c5375]" />
+                <div className="flex aspect-video w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-line bg-bg/70 px-2 text-center text-sm text-muted">
+                  <Youtube className="h-5 w-5.5 text-muted" />
                   <span>Aucune vidéo</span>
                 </div>
               )}
@@ -913,20 +938,20 @@ export function YouTubeSyncPanel({
             <div className="flex min-w-0 flex-col gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2 min-w-0">
-                  <Youtube className="h-4 w-4 shrink-0 text-red-400" />
-                  <span className="font-['Outfit'] text-xs font-semibold text-white whitespace-nowrap">
+                  <Youtube className="h-5 w-5 shrink-0 text-muted" />
+                  <span className="text-base font-semibold text-white whitespace-nowrap">
                     Vidéo
                   </span>
                   {selectedVideoId && (
-                    <span className="inline-flex items-center gap-1 text-[11px] text-[#a39bb8] whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1 text-sm text-muted whitespace-nowrap">
                       {ytError ? (
-                        <span className="text-amber-300">{ytError}</span>
+                        <span className="text-warning">{ytError}</span>
                       ) : ytReady ? (
                         <>
                           <CheckCircle2
-                            className={`h-3 w-3 ${syncGood ? 'text-emerald-400' : 'text-amber-400'}`}
+                            className={`h-5 w-5 ${syncGood ? 'text-success' : 'text-warning'}`}
                           />
-                          <span className={syncGood ? 'text-emerald-300' : 'text-amber-300'}>
+                          <span className={syncGood ? 'text-success' : 'text-warning'}>
                             {!ytPlaying ? 'Prête' : liveDriftSec === null || syncGood ? 'Synchronisée' : 'Synchronisation…'}
                           </span>
                         </>
@@ -937,7 +962,7 @@ export function YouTubeSyncPanel({
                   )}
                   {showSettings && rateMismatch && ytReady && (
                     <span
-                      className="text-[11px] font-mono text-amber-300 whitespace-nowrap tabular-nums"
+                      className="text-sm text-warning whitespace-nowrap tabular-nums"
                       title="YouTube arrondit la vitesse aux paliers standard (50%, 75%, 100%, 125%…)"
                     >
                       · YT {appliedYtRate}×
@@ -950,38 +975,35 @@ export function YouTubeSyncPanel({
                     <button
                       type="button"
                       onClick={() => setExpandedSize((v) => !v)}
-                      className="rounded-md border border-[#2b253d] bg-[#1e1a2b] p-1.5 text-[#a39bb8] hover:text-white"
+                      className="btn btn-quiet min-w-11 px-0"
                       title={expandedSize ? 'Réduire la vidéo' : 'Agrandir la vidéo'}
                       aria-label={expandedSize ? 'Réduire la vidéo' : 'Agrandir la vidéo'}
                     >
                       {expandedSize ? (
-                        <Minimize2 className="h-3.5 w-3.5" />
+                        <Minimize2 className="h-5 w-5.5" />
                       ) : (
-                        <Maximize2 className="h-3.5 w-3.5" />
+                        <Maximize2 className="h-5 w-5.5" />
                       )}
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => setShowSettings((v) => !v)}
-                    aria-expanded={showSettings}
-                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                      showSettings
-                        ? 'border-[#8a4fd1] bg-[#663399]/30 text-[#e3d1f7]'
-                        : 'border-[#2b253d] bg-[#1e1a2b] text-[#c6bed8] hover:text-white'
-                    }`}
+                    aria-pressed={showSettings}
+                    aria-label="Décalage"
+                    className="btn btn-quiet min-w-11 px-2"
                     title="Réglage fin du décalage et lien YouTube personnalisé"
                   >
-                    <Sliders className="h-3 w-3" />
-                    Décalage
+                    <Sliders className="h-5 w-5" />
+                    <span className="hidden sm:inline">Décalage</span>
                   </button>
                   <button
                     type="button"
                     onClick={onClose}
-                    className="rounded-md border border-[#2b253d] p-1.5 text-[#8f86a8] hover:bg-[#1e1a2b] hover:text-white"
+                    className="btn btn-quiet min-w-11 px-0"
                     aria-label="Fermer le panneau YouTube"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <X className="h-5 w-5.5" />
                   </button>
                 </div>
               </div>
@@ -991,7 +1013,7 @@ export function YouTubeSyncPanel({
                   <select
                     value={selectedVideoId}
                     onChange={(e) => onSelectVideo(e.target.value)}
-                    className="max-w-[200px] rounded-md border border-[#2b253d] bg-[#0d0b12] px-2 py-1 text-[11px] text-white focus:border-[#8a4fd1] focus:outline-none"
+                    className="field w-full max-w-[260px]"
                     aria-label="Choisir la version vidéo"
                   >
                     {videos.map((v) => (
@@ -1002,42 +1024,19 @@ export function YouTubeSyncPanel({
                   </select>
                 )}
 
-                <button
-                  type="button"
-                  onClick={onToggleMuteSynth}
-                  aria-pressed={!synthMutedForYoutube}
-                  className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                    synthMutedForYoutube
-                      ? 'border-[#2b253d] bg-[#1e1a2b] text-[#c6bed8] hover:border-[#8a4fd1]/60 hover:text-white'
-                      : 'border-emerald-500/60 bg-emerald-600/25 text-emerald-100 hover:bg-emerald-600/35'
-                  }`}
-                  title={
-                    synthMutedForYoutube
-                      ? 'Tu entends seulement la vidéo'
-                      : 'Tu entends la vidéo et la tablature'
-                  }
-                >
-                  {synthMutedForYoutube ? (
-                    <VolumeX className="h-3 w-3 text-[#8f86a8]" />
-                  ) : (
-                    <Volume2 className="h-3 w-3 text-emerald-400" />
-                  )}
-                  {synthMutedForYoutube ? 'Ajouter le son de la tablature' : 'Couper le son de la tablature'}
-                </button>
-
                 {showSettings && (<>
-                <div className="flex items-center gap-1 text-[11px] font-mono text-[#a39bb8] tabular-nums">
+                <div className="flex items-center gap-2 text-base tabular-nums">
                   <button
                     type="button"
                     onClick={() =>
                       onOffsetChange(Math.max(-30, Math.min(30, Math.round((offsetSec - 0.2) * 10) / 10)))
                     }
-                    className="rounded border border-[#2b253d] bg-[#0d0b12] px-1.5 py-0.5 hover:text-white"
+                    className="btn btn-secondary px-3"
                     title="Reculer la vidéo de 0,2 s"
                   >
                     -0.2
                   </button>
-                  <span className="min-w-[44px] text-center text-white">
+                  <span className="min-w-14 text-center text-white">
                     {offsetSec >= 0 ? `+${offsetSec.toFixed(1)}s` : `${offsetSec.toFixed(1)}s`}
                   </span>
                   <button
@@ -1045,7 +1044,7 @@ export function YouTubeSyncPanel({
                     onClick={() =>
                       onOffsetChange(Math.max(-30, Math.min(30, Math.round((offsetSec + 0.2) * 10) / 10)))
                     }
-                    className="rounded border border-[#2b253d] bg-[#0d0b12] px-1.5 py-0.5 hover:text-white"
+                    className="btn btn-secondary px-3"
                     title="Avancer la vidéo de 0,2 s"
                   >
                     +0.2
@@ -1056,10 +1055,10 @@ export function YouTubeSyncPanel({
                   type="button"
                   disabled={!ytReady}
                   onClick={handleCalibrateHere}
-                  className="inline-flex items-center gap-1 rounded-md border border-[#8a4fd1]/50 bg-[#663399]/20 px-2 py-1 text-[11px] font-medium text-[#e3d1f7] hover:bg-[#663399] hover:text-white disabled:opacity-40 whitespace-nowrap"
+                  className="btn btn-secondary"
                   title="Calcule le décalage global à partir de la position actuelle"
                 >
-                  <LocateFixed className="h-3 w-3" />
+                  <LocateFixed className="h-5 w-5" />
                   Caler ici
                 </button>
 
@@ -1068,10 +1067,10 @@ export function YouTubeSyncPanel({
                     type="button"
                     disabled={!ytReady}
                     onClick={handleAddSyncPointHere}
-                    className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/25 hover:text-white disabled:opacity-40 whitespace-nowrap"
+                    className="btn btn-secondary"
                     title="Ajoute un repère multi-points (intro, refrain, pont) pour compenser toute dérive de tempo"
                   >
-                    <Pin className="h-3 w-3" />
+                    <Pin className="h-5 w-5" />
                     + Repère{syncPoints.length > 0 ? ` (${syncPoints.length})` : ''}
                   </button>
                 )}
@@ -1080,24 +1079,24 @@ export function YouTubeSyncPanel({
                   href={youtubeSearchUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 px-1.5 py-1 text-[11px] text-[#8f86a8] hover:text-[#e3d1f7] whitespace-nowrap"
+                  className="btn btn-quiet"
                   title="Chercher une autre version sur YouTube"
                 >
-                  <ExternalLink className="h-3 w-3" />
+                  <ExternalLink className="h-5 w-5" />
                   Chercher
                 </a>
                 </>)}
               </div>
 
               {autoplayBlockedHint && selectedVideoId && !ytError && !ytPlaying && (
-                <p className="text-[11px] leading-snug text-amber-300">
+                <p className="text-sm leading-relaxed text-warning">
                   La vidéo n’a pas démarré automatiquement : clique une fois sur le lecteur YouTube (en haut à gauche) pour autoriser la lecture synchronisée.
                 </p>
               )}
 
               {/* Many rights holders refuse embedding on a bare IP address but accept localhost */}
               {(fallbackNotice || ytError) && window.location.hostname === '127.0.0.1' && (
-                <p className="text-[11px] leading-snug text-amber-200">
+                <p className="text-sm leading-relaxed text-warning">
                   Astuce : YouTube refuse davantage de vidéos sur 127.0.0.1. Ouvre plutôt{' '}
                   <a
                     href={`http://localhost:${window.location.port}/`}
@@ -1105,18 +1104,18 @@ export function YouTubeSyncPanel({
                   >
                     localhost:{window.location.port}
                   </a>{' '}
-                  (bibliothèque séparée : utilise « Sauvegarde globale » puis « Restaurer tout » pour la transférer).
+                  (bibliothèque séparée : dans Programme, « Enregistrer une copie » ici, puis « Reprendre une copie » là-bas).
                 </p>
               )}
 
               {fallbackNotice && !ytError && (
-                <p className="text-[11px] leading-snug text-sky-300">
+                <p className="text-sm leading-relaxed text-accent-ink">
                   {fallbackNotice}
                 </p>
               )}
 
               {selectedVideoId && syncPoints.length === 0 && Math.abs(offsetSec) < 0.01 && (
-                <p className="text-[11px] leading-snug text-amber-200/85">
+                <p className="text-sm leading-relaxed text-warning">
                   Aucun repère Songsterr dans ce fichier : mets en pause sur la 1ʳᵉ note puis clique « Caler ici » ou « + Repère ».
                 </p>
               )}
@@ -1124,7 +1123,7 @@ export function YouTubeSyncPanel({
           </div>
 
           {showSettings && (
-            <div className="space-y-3 border-t border-[#2b253d] pt-2.5">
+            <div className="space-y-3 border-t border-line pt-2.5">
               {(() => {
                 const activeVid = videos.find((v) => v.videoId === selectedVideoId);
                 const maxTabSec = syncPoints.reduce((m, p) => Math.max(m, p.tabSec), 0);
@@ -1135,12 +1134,12 @@ export function YouTubeSyncPanel({
                 );
                 const toneCls =
                   audit.confidence === 'high'
-                    ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
+                    ? 'border-success/35 bg-success/10 text-success'
                     : audit.confidence === 'medium'
-                    ? 'border-sky-500/35 bg-sky-500/10 text-sky-200'
-                    : 'border-amber-500/35 bg-amber-500/10 text-amber-200';
+                    ? 'border-accent-ink/35 bg-accent-ink/10 text-accent-ink'
+                    : 'border-warning/35 bg-warning/10 text-warning';
                 return (
-                  <div className={`rounded-md border px-2.5 py-1.5 text-[10px] ${toneCls}`}>
+                  <div className={`rounded-md border px-2.5 py-1.5 text-sm ${toneCls}`}>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span>
                         <strong>Qualité synchro :</strong> {audit.label} ({audit.anchorCount} repère(s))
@@ -1149,10 +1148,10 @@ export function YouTubeSyncPanel({
                         )}
                       </span>
                       <span className="inline-flex items-center gap-1.5">
-                        <span className={audit.coveredZones.start ? 'font-semibold' : 'opacity-45'}>Déb</span>
-                        <span className={audit.coveredZones.earlyMotif ? 'font-semibold' : 'opacity-45'}>Motif</span>
-                        <span className={audit.coveredZones.middle ? 'font-semibold' : 'opacity-45'}>Mil</span>
-                        <span className={audit.coveredZones.end ? 'font-semibold' : 'opacity-45'}>Fin</span>
+                        <span className={audit.coveredZones.start ? 'font-semibold' : 'opacity-60'}>Déb</span>
+                        <span className={audit.coveredZones.earlyMotif ? 'font-semibold' : 'opacity-60'}>Motif</span>
+                        <span className={audit.coveredZones.middle ? 'font-semibold' : 'opacity-60'}>Mil</span>
+                        <span className={audit.coveredZones.end ? 'font-semibold' : 'opacity-60'}>Fin</span>
                       </span>
                     </div>
                     {audit.warnings.length > 0 && (
@@ -1163,15 +1162,15 @@ export function YouTubeSyncPanel({
               })()}
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[11px] text-[#b8b0cc]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
                     <label htmlFor="yt-offset-range">Décalage fin vidéo / partition</label>
-                    <div className="flex items-center gap-1.5 font-mono text-[10px]">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() =>
                           onOffsetChange(Math.max(-30, Math.min(30, Math.round((offsetSec - 0.05) * 20) / 20)))
                         }
-                        className="rounded border border-[#2b253d] bg-[#0d0b12] px-1.5 py-0.5 text-[#c6bed8] hover:text-white"
+                        className="btn btn-secondary px-3"
                       >
                         -0.05
                       </button>
@@ -1180,14 +1179,14 @@ export function YouTubeSyncPanel({
                         onClick={() =>
                           onOffsetChange(Math.max(-30, Math.min(30, Math.round((offsetSec + 0.05) * 20) / 20)))
                         }
-                        className="rounded border border-[#2b253d] bg-[#0d0b12] px-1.5 py-0.5 text-[#c6bed8] hover:text-white"
+                        className="btn btn-secondary px-3"
                       >
                         +0.05
                       </button>
                       <button
                         type="button"
                         onClick={() => onOffsetChange(0)}
-                        className="text-[#c9a7eb] hover:underline"
+                        className="btn btn-quiet"
                       >
                         Réinit. ({offsetSec.toFixed(2)}s)
                       </button>
@@ -1201,43 +1200,43 @@ export function YouTubeSyncPanel({
                     step={0.05}
                     value={Math.max(-15, Math.min(15, offsetSec))}
                     onChange={(e) => onOffsetChange(Math.round(Number(e.target.value) * 20) / 20)}
-                    className="w-full cursor-pointer accent-[#663399]"
+                    className="h-8 w-full cursor-pointer accent-accent-ink"
                   />
                 </div>
 
                 <form onSubmit={handleAddCustomSubmit} className="space-y-1">
-                  <label className="block text-[11px] text-[#b8b0cc]">
+                  <label className="block text-sm text-muted">
                     Associer un autre lien YouTube
                   </label>
                   <div className="flex items-center gap-1.5">
                     <div className="relative flex-1">
-                      <Link2 className="pointer-events-none absolute left-2.5 top-1.5 h-3.5 w-3.5 text-[#7c7396]" />
+                      <Link2 className="pointer-events-none absolute left-3 top-3 h-5 w-5 text-muted" />
                       <input
                         type="text"
                         value={customUrl}
                         onChange={(e) => setCustomUrl(e.target.value)}
                         placeholder="https://youtu.be/... ou ID 11 car."
-                        className="w-full rounded-md border border-[#2b253d] bg-[#0d0b12] py-1 pl-8 pr-2 text-xs text-white placeholder-[#6d6487] focus:border-[#8a4fd1] focus:outline-none"
+                        className="field w-full pl-10"
                       />
                     </div>
                     <button
                       type="submit"
-                      className="rounded-md bg-[#663399] px-3 py-1 text-xs font-semibold text-white hover:bg-[#7b42b5] whitespace-nowrap shrink-0"
+                      className="btn btn-secondary shrink-0"
                     >
                       Lier
                     </button>
                   </div>
-                  {urlError && <p className="text-[11px] text-red-400">{urlError}</p>}
+                  {urlError && <p className="text-sm text-danger">{urlError}</p>}
                 </form>
               </div>
 
               {onSyncPointsChange && (
-                <div className="rounded-lg border border-[#2b253d] bg-[#0d0b12]/70 p-2.5 text-[11px]">
+                <div className="rounded-lg bg-bg p-3 text-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="font-medium text-[#ede9f5]">
+                    <div className="font-medium text-ink">
                       Repères multi-points ({syncPoints.length})
                       {syncPoints.length >= 2 && (
-                        <span className="ml-2 font-normal text-emerald-300">
+                        <span className="ml-2 font-normal text-success">
                           · Interpolation active (compense la dérive de tempo)
                         </span>
                       )}
@@ -1246,30 +1245,30 @@ export function YouTubeSyncPanel({
                       <button
                         type="button"
                         onClick={() => onSyncPointsChange([])}
-                        className="text-[10px] text-[#a39bb8] hover:text-rose-300"
+                        className="btn btn-quiet"
                       >
                         Tout effacer
                       </button>
                     )}
                   </div>
                   {syncPoints.length === 0 ? (
-                    <p className="mt-1 text-[#8f86a8]">
+                    <p className="mt-1 text-muted">
                       Si la vidéo dérive sur un morceau live ou ancien, mets pause sur un repère clair (intro, refrain, pont) et clique sur « + Repère ».
                     </p>
                   ) : (
-                    <div className="mt-2 max-h-40 overflow-y-auto pr-1 flex flex-wrap gap-1.5">
+                    <div className="mt-2 flex max-h-32 flex-wrap gap-2 overflow-y-auto pr-1">
                       {syncPoints.map((pt, idx) => (
                         <span
                           key={`${pt.tabSec}-${idx}`}
-                          className="inline-flex items-center gap-1 rounded border border-[#2b253d] bg-[#161320] px-1.5 py-0.5 font-mono text-[10px] text-[#d6cfe6] tabular-nums"
+                          className="inline-flex items-center rounded-lg bg-raised text-ink tabular-nums"
                         >
                           <button
                             type="button"
                             onClick={() => handleJumpAnchor(pt)}
-                            className="inline-flex items-center gap-1 hover:text-white"
+                            className="inline-flex min-h-11 items-center gap-2 px-3 hover:text-white"
                             title="Aller à ce repère (partition + vidéo + toutes pistes)"
                           >
-                            <span className="text-[#c9a7eb]">{pt.label ?? `#${idx + 1}`}</span>
+                            <span className="text-accent-ink">{pt.label ?? `#${idx + 1}`}</span>
                             <span>
                               {formatSec(pt.tabSec)} → {formatSec(pt.ytSec)}
                             </span>
@@ -1277,7 +1276,7 @@ export function YouTubeSyncPanel({
                           <button
                             type="button"
                             onClick={() => handleNudgeSyncPoint(idx, -0.05)}
-                            className="rounded px-0.5 text-[#8f86a8] hover:bg-[#2b253d] hover:text-white"
+                            className="btn btn-quiet min-w-11 px-0"
                             title="Reculer la vidéo de 0,05 s sur ce repère"
                             aria-label="Reculer ce repère"
                           >
@@ -1286,7 +1285,7 @@ export function YouTubeSyncPanel({
                           <button
                             type="button"
                             onClick={() => handleNudgeSyncPoint(idx, 0.05)}
-                            className="rounded px-0.5 text-[#8f86a8] hover:bg-[#2b253d] hover:text-white"
+                            className="btn btn-quiet min-w-11 px-0"
                             title="Avancer la vidéo de 0,05 s sur ce repère"
                             aria-label="Avancer ce repère"
                           >
@@ -1297,10 +1296,10 @@ export function YouTubeSyncPanel({
                             onClick={() =>
                               onSyncPointsChange(syncPoints.filter((_, i) => i !== idx))
                             }
-                            className="ml-0.5 text-[#8f86a8] hover:text-rose-300"
+                            className="btn btn-quiet min-w-11 px-0"
                             aria-label="Supprimer ce repère"
                           >
-                            <Trash2 className="h-2.5 w-2.5" />
+                            <Trash2 className="h-5 w-5" />
                           </button>
                         </span>
                       ))}

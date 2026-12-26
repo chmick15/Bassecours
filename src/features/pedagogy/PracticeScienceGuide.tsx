@@ -62,7 +62,7 @@ export function PracticeScienceGuide() {
     <ul className="divide-y divide-line">
       {EVIDENCE_BASED_PRINCIPLES.map((p) => (
         <li key={p.id} className="py-5">
-          <h2 className="text-[18px] font-semibold text-white">{p.title}</h2>
+          <h2 className="text-section font-bold text-white">{p.title}</h2>
           <p className="mt-1 text-base leading-relaxed text-ink">{p.rule}</p>
           <p className="mt-1 text-base leading-relaxed text-muted">{p.why}</p>
           <p className="mt-1 text-sm text-muted">

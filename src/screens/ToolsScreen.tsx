@@ -1,72 +1,47 @@
 import { ArrowLeft, ChevronRight, ExternalLink } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { Crumbs } from '../components/Crumbs';
 import { BassTunerStrip } from '../components/BassTunerStrip';
 import { Metronome } from '../components/Metronome';
-import { UnifiedBackupControls } from '../components/UnifiedBackupControls';
 import { VERIFIED_BACKING_TRACKS } from '../features/pedagogy/backingTracksCatalog';
-import type { ActiveCourseExerciseContext, CourseBonus, PracticePath } from '../features/pedagogy/courseModel';
-import { EarAndSightLab } from '../features/pedagogy/EarAndSightLab';
+import type { ActiveCourseExerciseContext, PracticePath } from '../features/pedagogy/courseModel';
+import { ClefTrainer } from '../features/pedagogy/ClefTrainer';
+import { EarTrainer } from '../features/pedagogy/EarTrainer';
 import { PracticeScienceGuide } from '../features/pedagogy/PracticeScienceGuide';
 import { RhythmComposerLab, type RhythmComposerLabProps } from '../features/pedagogy/RhythmComposerLab';
+import { TOOLS, type ToolId } from '../features/pedagogy/tools';
 import { StarterGuide } from '../features/pedagogy/StarterGuide';
 import { ScalesDidacticLab } from '../features/pedagogy/ScalesDidacticLab';
 import { loadLastSteps, pathStatus } from '../features/pedagogy/practicePaths';
-import type { CourseProgressState } from '../features/pedagogy/courseProgressStore';
+import { recordEarAnswer, recordEarScore, type CourseProgressState } from '../features/pedagogy/courseProgressStore';
 
-export type ToolId = 'depart' | 'slap' | 'accordeur' | 'metronome' | 'manche' | 'gammes' | 'oreille' | 'accompagnements' | 'ecrire' | 'methode' | 'sauvegarde';
-
-const TOOLS: Array<{ title: string; items: Array<{ id: ToolId; name: string; text: string }> }> = [
-  {
-    title: 'Avant de jouer',
-    items: [
-      { id: 'depart', name: 'Premiers pas', text: 'Tenir la basse, s’accorder, lire une tablature' },
-      { id: 'accordeur', name: 'Accordeur', text: 'Accorder ta basse avec le micro' },
-      { id: 'metronome', name: 'Métronome', text: 'Un clic régulier, à la vitesse que tu veux' },
-      { id: 'manche', name: 'Manche', text: 'Cliquer sur les cases pour entendre les notes' },
-    ],
-  },
-  {
-    title: 'Pour aller plus loin',
-    items: [
-      { id: 'gammes', name: 'Dessin des gammes', text: 'Voir 7 gammes sur le manche, à partir de n’importe quelle note' },
-      { id: 'oreille', name: 'Oreille et clé de fa', text: 'Reconnaître des intervalles, lire des notes' },
-      { id: 'accompagnements', name: 'Accompagnements', text: 'Improviser sur des pistes sans basse' },
-      { id: 'slap', name: 'Slap', text: 'Facultatif, à partir du mois 4 : pouce et index' },
-      { id: 'ecrire', name: 'Écrire un rythme', text: 'Composer un rythme et le jouer' },
-    ],
-  },
-  {
-    title: 'Comprendre',
-    items: [
-      { id: 'methode', name: 'Bien travailler', text: 'Les conseils et leurs sources' },
-    ],
-  },
-  { title: 'Application', items: [{ id: 'sauvegarde', name: 'Sauvegarde', text: 'Garder une copie de tes chansons et de tes progrès' }] },
+/** Chaque niveau reprend l'exercice d'oreille d'une semaine du programme. */
+const EAR_LEVELS = [
+  { week: 1, name: 'Grave ou aigu' },
+  { week: 6, name: 'Intervalles' },
+  { week: 15, name: 'Tous les intervalles' },
+  { week: 12, name: 'Majeur ou mineur' },
+  { week: 17, name: 'I, IV ou V' },
+  { week: 14, name: 'Rythmes', rhythm: true },
+  { week: 20, name: 'Phrases' },
+  { week: 24, name: 'Suites d’accords' },
 ];
 
-function Bonus({ bonus, onLaunch }: { bonus?: CourseBonus; onLaunch: (ctx: ActiveCourseExerciseContext, bpm?: number) => void }) {
-  if (!bonus) return <p className="text-base text-muted">Le contenu n’est pas encore chargé. Reviens dans un instant.</p>;
+function EarTool({ progress, onProgressChange }: Pick<ToolsScreenProps, 'progress' | 'onProgressChange'>) {
+  const [week, setWeek] = useState(EAR_LEVELS[0].week);
+  const rhythm = EAR_LEVELS.find((l) => l.week === week)?.rhythm;
   return (
-    <div className="max-w-[760px] space-y-5 text-base leading-relaxed text-ink">
-      <p>{bonus.explication}</p>
-      <ol className="list-inside list-decimal space-y-2">{bonus.etapes.map((e) => <li key={e}>{e}</li>)}</ol>
-      <p><strong className="text-white">Tes mains : </strong>{bonus.mains}</p>
-      <ul className="space-y-1">{bonus.erreurs.map((e) => <li key={e.erreur}><strong className="text-white">{e.erreur} : </strong>{e.solution}</li>)}</ul>
-      <div className="divide-y divide-line">
-        {bonus.exercices.map((ex) => (
-          <button
-            key={ex.id} type="button" className="flex min-h-16 w-full items-center gap-3 text-left"
-            onClick={() => onLaunch({
-              weekNum: 0, sessionId: `OUTIL-${bonus.id}`, exerciseName: ex.nom, description: `${ex.description} ${ex.noteTab}.`,
-              paliers: ex.paliers, activeBpm: ex.paliers[0], alphaTex: ex.alphaTex ?? '',
-            }, ex.paliers[0])}
-          >
-            <span className="min-w-0 flex-1"><span className="block font-semibold text-white">{ex.nom}</span><span className="block text-sm text-muted">{ex.description}</span></span>
-            <ChevronRight className="h-5 w-5 shrink-0 text-muted" />
-          </button>
-        ))}
+    <>
+      <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Niveau">
+        {EAR_LEVELS.map((l) => <button key={l.week} type="button" className="btn btn-secondary" aria-pressed={week === l.week} onClick={() => setWeek(l.week)}>{l.name}</button>)}
       </div>
-    </div>
+      <EarTrainer
+        key={week} week={week} only={rhythm ? 'rythme' : 'hauteur'} memory={progress.ear}
+        onAnswer={(id, ok) => onProgressChange((prev) => recordEarAnswer(prev, id, ok))}
+        // Une série de rythmes seuls n'a pas de score de semaine : elle ne remplace pas celui de la séance.
+        onScore={(score) => { if (!rhythm) onProgressChange((prev) => recordEarScore(prev, week, score)); }}
+      />
+    </>
   );
 }
 
@@ -78,29 +53,33 @@ interface ToolsScreenProps {
   onToolsOpen: (open: boolean) => void;
   paths: PracticePath[];
   progress: CourseProgressState;
+  onProgressChange: (updater: (prev: CourseProgressState) => CourseProgressState) => void;
   onOpenPath: (id: PracticePath['id']) => void;
-  composer: Omit<RhythmComposerLabProps, 'onLaunchExercise' | 'defaultOpen'>;
+  composer: Omit<RhythmComposerLabProps, 'onLaunchExercise'>;
   neck: ReactNode;
   onStarterDone: () => void;
-  bonus?: CourseBonus[];
+  /** L'accueil de l'onglet, avec les outils visibles. */
+  onHome: () => void;
+  /** D'où l'outil a été ouvert. */
+  backLabel: string;
 }
 
-export function ToolsScreen({ tool, onChangeTool, onLaunch, toolsOpen, onToolsOpen, paths, progress, onOpenPath, composer, neck, onStarterDone, bonus }: ToolsScreenProps) {
+export function ToolsScreen({ tool, onChangeTool, onLaunch, toolsOpen, onToolsOpen, paths, progress, onProgressChange, onOpenPath, composer, neck, onStarterDone, backLabel, onHome }: ToolsScreenProps) {
 
   if (!tool) {
     const last = loadLastSteps();
     return (
-      <div className="mx-auto max-w-[880px] pb-10 pt-4 sm:pt-8">
-        <h1 className="text-[30px] font-bold text-white">S’entraîner</h1>
+      <div className="mx-auto max-w-read pb-10 pt-4 sm:pt-8">
+        <h1 className="text-page font-bold text-white">S’entraîner</h1>
         <p className="mt-1 text-base text-muted">Choisis ce que tu veux travailler. Ta séance t’attend.</p>
         <ul className="mt-5 space-y-3">
           {paths.map((p) => {
             const s = pathStatus(p, progress, last[p.id]);
             return (
               <li key={p.id}>
-                <button type="button" onClick={() => onOpenPath(p.id)} className="flex min-h-20 w-full items-center gap-4 rounded-[14px] bg-surface px-5 py-4 text-left hover:bg-raised">
+                <button type="button" onClick={() => onOpenPath(p.id)} className="flex min-h-20 w-full items-center gap-4 rounded-card bg-surface px-5 py-4 text-left hover:bg-raised">
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[20px] font-semibold text-white">{p.nom}</span>
+                    <span className="block text-section font-semibold text-white">{p.nom}</span>
                     <span className="block text-base text-muted">Niveau {s.level} sur {s.levels} · {s.next.nom}</span>
                   </span>
                   <ChevronRight className="h-5 w-5 shrink-0 text-muted" />
@@ -113,7 +92,7 @@ export function ToolsScreen({ tool, onChangeTool, onLaunch, toolsOpen, onToolsOp
           <summary className="inline-flex min-h-11 cursor-pointer items-center text-base font-semibold text-accent-ink">Accordeur, métronome et autres outils</summary>
         {TOOLS.map((group) => (
           <section key={group.title} className="mt-7">
-            <h2 className="text-[18px] font-semibold text-white">{group.title}</h2>
+            <h2 className="text-section font-bold text-white">{group.title}</h2>
             <ul className="mt-1 divide-y divide-line">
               {group.items.map((t) => (
                 <li key={t.id}>
@@ -137,28 +116,29 @@ export function ToolsScreen({ tool, onChangeTool, onLaunch, toolsOpen, onToolsOp
   if (tool === 'depart') {
     return (
       <div className="pt-3">
-        <div className="mx-auto max-w-[760px]"><button type="button" className="btn btn-quiet -ml-2" onClick={() => onChangeTool(null)}><ArrowLeft className="h-5 w-5" /> S’entraîner</button></div>
+        <div className="mx-auto max-w-read"><button type="button" className="btn btn-quiet -ml-2" onClick={() => onChangeTool(null)}><ArrowLeft className="h-5 w-5" /> {backLabel}</button><Crumbs items={[{ nom: 'S’entraîner', ouvrir: onHome }, { nom: 'Outils' }, { nom: 'Avant de jouer' }]} /></div>
         <StarterGuide lastLabel="Revenir à aujourd’hui" onDone={onStarterDone} />
       </div>
     );
   }
 
-  const info = TOOLS.flatMap((g) => g.items).find((t) => t.id === tool)!;
+  const group = TOOLS.find((g) => g.items.some((t) => t.id === tool))!;
+  const info = group.items.find((t) => t.id === tool)!;
   return (
-    <div className="mx-auto max-w-[1000px] pb-10 pt-3">
-      <button type="button" className="btn btn-quiet -ml-2" onClick={() => onChangeTool(null)}><ArrowLeft className="h-5 w-5" /> S’entraîner</button>
-      <h1 className="mt-1 text-[30px] font-bold text-white">{info.name}</h1>
+    <div className="mx-auto max-w-wide pb-10 pt-3">
+      <button type="button" className="btn btn-quiet -ml-2" onClick={() => onChangeTool(null)}><ArrowLeft className="h-5 w-5" /> {backLabel}</button>
+      <Crumbs items={[{ nom: 'S’entraîner', ouvrir: onHome }, { nom: 'Outils' }, { nom: group.title }]} />
+      <h1 className="mt-1 text-page font-bold text-white">{info.name}</h1>
       <p className="mb-5 mt-1 text-base text-muted">{info.text}.</p>
-      <div className="readable">
+      <div>
         {tool === 'accordeur' && <BassTunerStrip open expectedNote={null} isRest={false} />}
         {tool === 'metronome' && <Metronome />}
         {tool === 'manche' && neck}
         {tool === 'gammes' && <ScalesDidacticLab onLaunchExercise={onLaunch} />}
-        {tool === 'oreille' && <EarAndSightLab />}
-        {tool === 'slap' && <Bonus bonus={bonus?.find((b) => b.id === 'slap')} onLaunch={onLaunch} />}
-        {tool === 'ecrire' && <RhythmComposerLab defaultOpen onLaunchExercise={onLaunch} {...composer} />}
+        {tool === 'oreille' && <EarTool progress={progress} onProgressChange={onProgressChange} />}
+        {tool === 'clef' && <ClefTrainer />}
+        {tool === 'ecrire' && <RhythmComposerLab onLaunchExercise={onLaunch} {...composer} />}
         {tool === 'methode' && <PracticeScienceGuide />}
-        {tool === 'sauvegarde' && <UnifiedBackupControls onRestored={() => window.location.reload()} />}
         {tool === 'accompagnements' && (
           <ul className="divide-y divide-line">
             {VERIFIED_BACKING_TRACKS.map((t) => (

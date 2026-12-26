@@ -176,19 +176,26 @@ export function detectBassPitchYin(
   };
 }
 
-export function findNearestStringTarget(
-  frequencyHz: number,
-  presetId: BassTuningPresetId
-): BassStringTarget {
-  const strings = BASS_TUNING_PRESETS[presetId].strings;
-  let closest = strings[0];
-  let minDiff = Infinity;
-  for (const str of strings) {
-    const diff = Math.abs(Math.log2(frequencyHz / str.hz));
-    if (diff < minDiff) {
-      minDiff = diff;
-      closest = str;
-    }
-  }
-  return closest;
+export interface StringVerdict {
+  target: BassStringTarget;
+  /** Écart avec la corde visée, en centièmes de demi-ton : négatif, elle est trop basse. */
+  cents: number;
+  verdict: 'juste' | 'bas' | 'haut' | 'incertain';
+}
+
+/**
+ * Compare le son à une corde de la basse, jamais à la note la plus proche : un Fa ne doit pas passer pour un Mi juste.
+ * `picked` : corde choisie par l'élève ; sinon, la plus proche. Quand l'écart est trop grand pour savoir de quelle corde
+ * il s'agit, on ne donne aucun conseil : tendre la mauvaise corde peut la casser.
+ */
+export function judgeString(frequencyHz: number, presetId: BassTuningPresetId, picked: number | null = null): StringVerdict {
+  const heard = 69 + 12 * Math.log2(frequencyHz / 440);
+  const { strings } = BASS_TUNING_PRESETS[presetId];
+  const nearest = strings.reduce((a, b) => (Math.abs(heard - b.midi) < Math.abs(heard - a.midi) ? b : a));
+  const chosen = strings.find((s) => s.midi === picked);
+  const target = chosen ?? nearest;
+  const cents = Math.round((heard - target.midi) * 100);
+  const limit = chosen ? 450 : 150;
+  const verdict = Math.abs(cents) > limit ? 'incertain' : Math.abs(cents) <= 6 ? 'juste' : cents < 0 ? 'bas' : 'haut';
+  return { target, cents, verdict };
 }

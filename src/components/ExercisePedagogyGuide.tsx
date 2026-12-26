@@ -1,26 +1,16 @@
-import { Activity, CheckCircle2, Music2, RotateCcw } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import {
-  analyzeAlphaTexForPedagogy,
-  OPEN_STRING_OPTIONS,
-  OpenStringNum,
-} from '../features/pedagogy/alphaTexPedagogy';
+import { analyzeAlphaTexForPedagogy } from '../features/pedagogy/alphaTexPedagogy';
 
 interface ExercisePedagogyGuideProps {
   alphaTex: string;
   targetBpm?: number;
-  onPracticeOpenString?: (openAlphaTex: string, slowBpm: number) => void;
-  onRestoreOriginal?: () => void;
-  isOpenStringActive?: boolean;
   compact?: boolean;
 }
 
 export function ExercisePedagogyGuide({
   alphaTex,
   targetBpm,
-  onPracticeOpenString,
-  onRestoreOriginal,
-  isOpenStringActive = false,
   compact = false,
 }: ExercisePedagogyGuideProps) {
   const analysis = useMemo(
@@ -28,99 +18,38 @@ export function ExercisePedagogyGuide({
     [alphaTex, targetBpm]
   );
   const [selectedBarIdx, setSelectedBarIdx] = useState(0);
-  const [selectedString, setSelectedString] = useState<OpenStringNum>(4);
 
   if (!analysis || analysis.bars.length === 0) return null;
 
   const safeIdx = Math.min(selectedBarIdx, analysis.bars.length - 1);
   const activeBar = analysis.bars[safeIdx];
-  const activeStringMeta =
-    OPEN_STRING_OPTIONS.find((o) => o.stringNum === selectedString) ?? OPEN_STRING_OPTIONS[0];
 
   return (
-    <div className="space-y-3 rounded-xl border border-[#2b253d] bg-[#120f1a] p-3.5 text-xs">
+    <div className="space-y-3 rounded-card bg-surface p-4 text-base">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 font-['Outfit'] text-xs font-semibold text-white">
-            <Activity className="h-3.5 w-3.5 shrink-0 text-[#e3c28d]" />
-            <span>Comprendre le rythme & jouer au métronome</span>
+          <div className="text-lead font-semibold text-white">
+            <span>Le rythme, temps par temps</span>
           </div>
-          <p className="mt-0.5 text-[11px] text-[#a59cb8]">
-            Analyse exacte de la tablature : <span className="text-[#e3d1f7]">{analysis.rhythmHeadline}</span>
+          <p className="mt-0.5 text-base text-muted">
+            Dans cette ligne : <span className="text-accent-ink">{analysis.rhythmHeadline}</span>
           </p>
         </div>
-
-        {onPracticeOpenString && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <div className="inline-flex rounded-md border border-[#2b253d] bg-[#0d0b12] p-0.5 font-['JetBrains_Mono'] text-[10px]">
-              {OPEN_STRING_OPTIONS.map((opt) => (
-                <button
-                  key={opt.stringNum}
-                  type="button"
-                  onClick={() => {
-                    setSelectedString(opt.stringNum);
-                    if (isOpenStringActive) {
-                      onPracticeOpenString(
-                        analysis.buildOpenStringAlphaTex(opt.stringNum),
-                        analysis.slowBpm
-                      );
-                    }
-                  }}
-                  className={`rounded px-1.5 py-0.5 font-semibold transition-colors ${
-                    selectedString === opt.stringNum
-                      ? 'bg-[#663399] text-white'
-                      : 'text-[#8f86a8] hover:text-white'
-                  }`}
-                  title={`Corde à vide ${opt.label}`}
-                >
-                  {opt.noteFr}
-                </button>
-              ))}
-            </div>
-            {isOpenStringActive && onRestoreOriginal ? (
-              <button
-                type="button"
-                onClick={onRestoreOriginal}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/25 whitespace-nowrap"
-              >
-                <RotateCcw className="h-3 w-3" />
-                Revenir aux vraies notes
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() =>
-                  onPracticeOpenString(
-                    analysis.buildOpenStringAlphaTex(selectedString),
-                    analysis.slowBpm
-                  )
-                }
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#663399]/60 bg-[#663399]/25 px-2.5 py-1.5 text-[11px] font-semibold text-[#e3d1f7] hover:bg-[#663399]/40 whitespace-nowrap"
-              >
-                <Music2 className="h-3 w-3 text-[#e3c28d]" />
-                Corde à vide {activeStringMeta.noteFr} ({analysis.slowBpm} BPM)
-              </button>
-            )}
-          </div>
-        )}
       </div>
 
       {/* Bar selector when multiple bars exist */}
       {analysis.bars.length > 1 && (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] text-[#8f86a8]">Mesure :</span>
+          <span className="text-base text-muted">Mesure :</span>
           {analysis.bars.slice(0, 8).map((b, idx) => (
             <button
               key={b.barIndex}
               type="button"
+              aria-pressed={safeIdx === idx}
               onClick={() => setSelectedBarIdx(idx)}
-              className={`rounded-md border px-2 py-0.5 font-['JetBrains_Mono'] text-[10px] font-semibold transition-colors ${
-                safeIdx === idx
-                  ? 'border-[#8a4fd1] bg-[#663399]/35 text-white'
-                  : 'border-[#2b253d] bg-[#161320] text-[#9b92b2] hover:border-[#5a4b80] hover:text-white'
-              }`}
+              className="btn btn-secondary min-w-11 px-3"
             >
-              m.{b.barIndex}
+              {b.barIndex}
             </button>
           ))}
         </div>
@@ -136,41 +65,41 @@ export function ExercisePedagogyGuide({
           {activeBar.slots.map((slot, idx) => {
             const tone =
               slot.kind === 'accent'
-                ? 'border-[#e3c28d]/70 bg-[#e3c28d]/20 text-[#fff3d6]'
+                ? 'border-warning/70 bg-warning/20 text-warning'
                 : slot.kind === 'attack'
-                ? 'border-[#8a4fd1]/70 bg-[#663399]/35 text-white'
+                ? 'border-accent-ink/70 bg-accent/35 text-white'
                 : slot.kind === 'sustain'
-                ? 'border-[#4b3c70] bg-[#2a2140]/60 text-[#cbb8ec]'
+                ? 'border-line bg-raised/60 text-accent-ink'
                 : slot.kind === 'ghost'
-                ? 'border-sky-500/50 bg-sky-500/15 text-sky-200'
-                : 'border-[#2b253d] bg-[#0d0b12]/80 text-[#6e6685]';
+                ? 'border-accent-ink/50 bg-accent-ink/15 text-accent-ink'
+                : 'border-line bg-bg/80 text-muted';
             return (
               <div
                 key={`${activeBar.barIndex}-${idx}`}
                 className={`flex flex-col items-center justify-center rounded-md border px-1 py-1.5 text-center ${tone}`}
               >
-                <span className="font-['JetBrains_Mono'] text-[11px] font-bold leading-none">
+                <span className="tabular-nums text-base font-bold leading-none">
                   {slot.label}
                 </span>
-                <span className="mt-1 text-[9px] leading-none opacity-90">{slot.subLabel}</span>
+                <span className="mt-1 text-sm leading-none opacity-90">{slot.subLabel}</span>
               </div>
             );
           })}
         </div>
-        <p className="text-[11px] leading-relaxed text-[#cfc8df]">
-          <span className="font-semibold text-[#e3c28d]">Comptage m.{activeBar.barIndex} : </span>
+        <p className="text-base leading-relaxed text-ink">
+          <span className="font-semibold text-white">Mesure {activeBar.barIndex} : </span>
           {activeBar.countingPhrase}
         </p>
       </div>
 
       {/* Concrete metronome steps */}
-      <div className={compact ? 'space-y-1 border-t border-[#2b253d] pt-2.5' : 'grid gap-1.5 border-t border-[#2b253d] pt-2.5'}>
-        <div className="text-[11px] font-semibold text-white">
+      <div className={compact ? 'space-y-1 border-t border-line pt-2.5' : 'grid gap-1.5 border-t border-line pt-2.5'}>
+        <div className="text-base font-semibold text-white">
           En 4 étapes, avec le métronome
         </div>
         {analysis.metronomeSteps.map((step, i) => (
-          <div key={i} className="flex items-start gap-1.5 text-[11px] leading-relaxed text-[#c2b9d8]">
-            <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-emerald-400" />
+          <div key={i} className="flex items-start gap-1.5 text-base leading-relaxed text-ink">
+            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-success" />
             <span>{step}</span>
           </div>
         ))}
@@ -178,11 +107,11 @@ export function ExercisePedagogyGuide({
 
       {/* Real score-derived technical points */}
       {analysis.techniquePoints.length > 0 && (
-        <details className="border-t border-[#2b253d] pt-2 text-[11px] text-[#b8b0cc]" open={!compact}>
-          <summary className="cursor-pointer font-medium text-[#c9a7eb] hover:text-white">
-            Repères techniques détectés sur cet exercice
+        <details className="border-t border-line pt-2 text-base text-muted" open={!compact}>
+          <summary className="cursor-pointer font-medium text-accent-ink hover:text-white">
+            Pour tes mains
           </summary>
-          <ul className="mt-1.5 space-y-1 pl-4 list-disc text-[#b8b0cc]">
+          <ul className="mt-1.5 space-y-1 pl-4 list-disc text-muted">
             {analysis.techniquePoints.map((pt, i) => (
               <li key={i} className="leading-relaxed">
                 {pt}

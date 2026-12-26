@@ -5,13 +5,15 @@ import {
   saveCourseProgress,
 } from '../features/pedagogy/courseProgressStore';
 import {
+  findDuplicateSong,
   initializeAndLoadLibrary,
   LibraryFolder,
   LibrarySong,
+  parseLibraryBackupJson,
   saveLibraryBatch,
 } from './libraryStore';
 
-interface UnifiedBackupPayload {
+export interface UnifiedBackupPayload {
   format: 'basscours.full-backup';
   version: 1;
   exportedAt: string;
@@ -26,8 +28,29 @@ interface UnifiedBackupPayload {
 
 const LOCAL_KEYS = [
   'basscours_etape_seance_v1', 'basscours_entrainement_v1', 'basscours_premiers_pas_v1', 'basscours_premiers_pas_page_v1',
-  'basscours_chanson_mois_v1', 'basscours_chanson_semaine_v1',
+  'basscours_chanson_mois_v1', 'basscours_chanson_a_moi_v1', 'basscours_repertoire_v1', 'basscours_ma_ligne_v1', 'basscours_objectifs_v1', 'basscours_chanson_semaine_v1', 'basscours_mastered_scales_v1', 'basscours_ear_sight_stats_v1',
+  'basscours.customRhythms.v1', 'basscours.lyricOffsetTicks.v1',
 ];
+
+const LAST_KEY = 'basscours_derniere_copie_v1';
+
+/** Date de la dernière copie faite depuis ce navigateur. */
+export function lastBackupAt(): number | null {
+  try {
+    const at = Date.parse(window.localStorage.getItem(LAST_KEY) ?? '');
+    return Number.isFinite(at) ? at : null;
+  } catch {
+    return null;
+  }
+}
+
+export function markBackupDone(): void {
+  try {
+    window.localStorage.setItem(LAST_KEY, new Date().toISOString());
+  } catch {
+    // Stockage bloqué : la date ne s'affichera pas, la copie est faite.
+  }
+}
 
 interface UnifiedBackupStats {
   foldersCount: number;
@@ -36,7 +59,7 @@ interface UnifiedBackupStats {
   sessionsWithProgressCount: number;
 }
 
-function getUnifiedBackupStats(payload: UnifiedBackupPayload): UnifiedBackupStats {
+export function getUnifiedBackupStats(payload: UnifiedBackupPayload): UnifiedBackupStats {
   const syncPointsSongsCount = payload.library.songs.filter(
     (s) => s.youtubeSyncPoints && Object.keys(s.youtubeSyncPoints).length > 0
   ).length;
@@ -82,7 +105,7 @@ export function parseUnifiedBackupJson(rawText: string): {
     if (!parsed || parsed.format !== 'basscours.full-backup') {
       return {
         payload: null,
-        error: 'Format non reconnu (attendu : sauvegarde globale basscours.full-backup).',
+        error: 'Ce fichier n’est pas une copie de Bass Cours.',
       };
     }
 
@@ -90,7 +113,7 @@ export function parseUnifiedBackupJson(rawText: string): {
     if (!lib || !Array.isArray(lib.folders) || !Array.isArray(lib.songs)) {
       return {
         payload: null,
-        error: 'Section bibliothèque absente ou invalide dans la sauvegarde.',
+        error: 'Cette copie est abîmée : les chansons y manquent.',
       };
     }
 
@@ -131,7 +154,7 @@ export function parseUnifiedBackupJson(rawText: string): {
       error: null,
     };
   } catch {
-    return { payload: null, error: 'Impossible de lire ce fichier JSON.' };
+    return { payload: null, error: 'Ce fichier n’est pas une copie de Bass Cours.' };
   }
 }
 
@@ -142,6 +165,19 @@ export async function restoreUnifiedBackup(
   saveCourseProgress(payload.progress);
   for (const [key, value] of Object.entries(payload.local ?? {})) window.localStorage.setItem(key, value);
   return getUnifiedBackupStats(payload);
+}
+
+/** Les anciennes copies ne contenaient que les chansons : elles s'ajoutent, sans doublon, et la progression ne change pas. */
+export async function mergeLibraryBackup(rawText: string): Promise<number> {
+  const backup = parseLibraryBackupJson(rawText);
+  const { folders, songs } = await initializeAndLoadLibrary(import.meta.env.BASE_URL);
+  const added: LibrarySong[] = [];
+  for (const s of backup.songs) {
+    const here = [...songs, ...added];
+    if (!here.some((x) => x.id === s.id) && !findDuplicateSong(here, s)) added.push(s);
+  }
+  await saveLibraryBatch(backup.folders.filter((f) => !folders.some((x) => x.id === f.id)), added);
+  return added.length;
 }
 
 export function triggerJsonDownload(content: string, filename: string): void {

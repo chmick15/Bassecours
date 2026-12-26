@@ -1,8 +1,4 @@
-import {
-  CheckCircle2,
-  Play,
-  Volume2,
-} from 'lucide-react';
+import { Check, Play, Volume2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { playBassReferenceMidi } from '../../lib/bassTonePlayer';
 import type { ActiveCourseExerciseContext } from './courseModel';
@@ -30,9 +26,9 @@ export const BASS_SCALES_CATALOG: ScaleDefinition[] = [
     degrees: ['1', '2', '3', '4', '5', '6', '7'],
     semitones: [0, 2, 4, 5, 7, 9, 11],
     colorMood: 'Lumineuse, stable, joyeuse',
-    whenToUse: 'Pop, soul, funk majeur, lignes chantantes et fondation de toute la théorie harmonique.',
-    bassTip: 'Mémorise la position du majeur (doigt 2) sur la fondamentale : tu couvres toute l’octave sans démancher.',
-    fingerPatternNote: 'Doigté mobile : 2–4 (corde E) · 1–2–4 (corde A) · 1–3–4 (corde D).',
+    whenToUse: 'Pop, soul, funk majeur, lignes chantantes. C’est aussi la gamme qui sert à numéroter les accords.',
+    bassTip: 'Mémorise la position du majeur (doigt 2) sur la fondamentale : tu couvres toute l’octave sans déplacer la main.',
+    fingerPatternNote: '2–4 (corde de Mi) · 1–2–4 (corde de La) · 1–3–4 (corde de Ré).',
     suggestedBpm: { min: 64, target: 108 },
   },
   {
@@ -45,7 +41,7 @@ export const BASS_SCALES_CATALOG: ScaleDefinition[] = [
     colorMood: 'Énergique, directe, groovy',
     whenToUse: 'Très utilisée en rock, blues, funk et soul. Bon point de départ pour improviser sur un accord mineur ou un blues.',
     bassTip: 'Visualise la boîte de 4 cases : 2 notes par corde seulement ! Idéale pour improviser dès le début.',
-    fingerPatternNote: 'Doigté : 1–4 (corde E) · 1–3 (corde A) · 1–3 (corde D, octave).',
+    fingerPatternNote: '1–4 (corde de Mi) · 1–3 (corde de La) · 1–3 (corde de Ré, octave).',
     suggestedBpm: { min: 68, target: 112 },
   },
   {
@@ -56,9 +52,9 @@ export const BASS_SCALES_CATALOG: ScaleDefinition[] = [
     degrees: ['1', '2', '♭3', '4', '5', '♭6', '♭7'],
     semitones: [0, 2, 3, 5, 7, 8, 10],
     colorMood: 'Mélancolique, rock, dramatique',
-    whenToUse: 'Rock alternatif, metal, ballades mineures, pop moderne (progression i–VI–III–VII).',
-    bassTip: 'C’est une pentatonique mineure enrichie de la 2nde et de la ♭6 : repère les demi-tons (2–♭3 et 5–♭6).',
-    fingerPatternNote: 'Doigté mobile : 1–3–4 (corde E) · 1–3–4 (corde A) · 1–3 (corde D).',
+    whenToUse: 'Rock alternatif, metal, ballades mineures, pop moderne.',
+    bassTip: 'C’est une pentatonique mineure enrichie du 2 et du ♭6 : repère les demi-tons (2–♭3 et 5–♭6).',
+    fingerPatternNote: '1–3–4 (corde de Mi) · 1–3–4 (corde de La) · 1–3 (corde de Ré).',
     suggestedBpm: { min: 64, target: 104 },
   },
   {
@@ -70,8 +66,8 @@ export const BASS_SCALES_CATALOG: ScaleDefinition[] = [
     semitones: [0, 2, 4, 7, 9],
     colorMood: 'Chaleureuse, Motown, optimiste',
     whenToUse: 'Soul, Motown, pop, country, sur des accords majeurs.',
-    bassTip: 'Indispensable pour créer des lignes rondes et mélodiques avec peu de tensions.',
-    fingerPatternNote: 'Doigté mobile : 2–4 (corde E) · 1–4 (corde A) · 1–4 (corde D).',
+    bassTip: 'Cinq notes qui vont bien sur tout l’accord : facile à faire chanter.',
+    fingerPatternNote: '2–4 (corde de Mi) · 1–4 (corde de La) · 1–4 (corde de Ré).',
     suggestedBpm: { min: 68, target: 108 },
   },
   {
@@ -82,22 +78,22 @@ export const BASS_SCALES_CATALOG: ScaleDefinition[] = [
     degrees: ['1', '♭3', '4', '♭5', '5', '♭7'],
     semitones: [0, 3, 5, 6, 7, 10],
     colorMood: 'Cru, mordant, bluesy',
-    whenToUse: 'Blues 12 mesures, rock-blues, fills de transition vers la quinte.',
-    bassTip: 'La « note bleue » (♭5) sert de note de passage vers la 4 ou la 5 — ne reste pas bloqué dessus sans la résoudre !',
-    fingerPatternNote: 'Doigté : 1–4 (corde E) · 1–2–3 (chromatique 4–♭5–5 sur A) · 1–3 (corde D).',
+    whenToUse: 'Blues 12 mesures, rock-blues, petites phrases de liaison vers la quinte.',
+    bassTip: 'La « note bleue » (♭5) sert de note de passage vers la 4 ou la 5 : ne t’y arrête pas.',
+    fingerPatternNote: '1–4 (corde de Mi) · 1–2–3 (chromatique 4–♭5–5 sur La) · 1–3 (corde de Ré).',
     suggestedBpm: { min: 66, target: 104 },
   },
   {
     id: 'dorian',
-    name: 'Mode Dorien',
+    name: 'Mode dorien',
     shortName: 'Dorien',
     formulaIntervals: 'T – ½ – T – T – T – ½ – T',
     degrees: ['1', '2', '♭3', '4', '5', '6', '♭7'],
     semitones: [0, 2, 3, 5, 7, 9, 10],
     colorMood: 'Funk, jazz-funk, classe et fluide',
-    whenToUse: 'Funk, acid-jazz, disco, groove mineur lumineux (la sixte majeure « 6 » fait toute la différence !).',
+    whenToUse: 'Funk, acid-jazz, disco, groove mineur lumineux (la sixte majeure, « 6 », le distingue du mineur naturel).',
     bassTip: 'Compare Mineure naturelle (♭6) et Dorien (6 naturelle) : une seule note change toute la couleur.',
-    fingerPatternNote: 'Doigté : 1–3–4 (corde E) · 1–3 (corde A) · 1–2–4 (corde D).',
+    fingerPatternNote: '1–3–4 (corde de Mi) · 1–3 (corde de La) · 1–2–4 (corde de Ré).',
     suggestedBpm: { min: 66, target: 102 },
   },
   {
@@ -108,9 +104,9 @@ export const BASS_SCALES_CATALOG: ScaleDefinition[] = [
     degrees: ['1', '2', '3', '4', '5', '6', '♭7'],
     semitones: [0, 2, 4, 5, 7, 9, 10],
     colorMood: 'Bluesy-majeur, rock classique',
-    whenToUse: 'Accords de dominante (7e), blues rock, funk et grooves sur un seul accord.',
-    bassTip: 'C’est une gamme majeure avec une septième mineure (♭7) : idéale sur un groove E7, A7 ou G7.',
-    fingerPatternNote: 'Doigté : 2–4 (corde E) · 1–2–4 (corde A) · 1–2–4 (corde D).',
+    whenToUse: 'Accords de septième, blues rock, funk et grooves sur un seul accord.',
+    bassTip: 'C’est une gamme majeure avec une septième mineure (♭7) : idéale sur Mi7, La7 ou Sol7.',
+    fingerPatternNote: '2–4 (corde de Mi) · 1–2–4 (corde de La) · 1–2–4 (corde de Ré).',
     suggestedBpm: { min: 66, target: 104 },
   },
 ];
@@ -205,6 +201,9 @@ export function buildErgonomicScalePositions(
 
 type ScaleExerciseKind = 'updown' | 'thirds' | 'arpeggio' | 'groove';
 
+/** Dans une gamme de 5 ou 6 notes, sauter une note ne donne pas des tierces. */
+const skipName = (scale: { degrees: string[] }) => (scale.degrees.length < 7 ? 'Une note sur deux' : 'En tierces');
+
 export function buildScaleExerciseAlphaTex(
   scale: ScaleDefinition,
   root: (typeof ROOT_OPTIONS)[number],
@@ -214,12 +213,12 @@ export function buildScaleExerciseAlphaTex(
 ): string {
   const safeTitle = `${scale.shortName} de ${root.noteFr} — ${
     kind === 'updown'
-      ? 'Montee & descente'
+      ? 'Monter et descendre'
       : kind === 'thirds'
-      ? 'Sequence en tierces'
+      ? skipName(scale)
       : kind === 'arpeggio'
-      ? 'Arpege & octave'
-      : 'Groove musical'
+      ? 'Arpège'
+      : 'Petit groove'
   }`;
 
   // Un bémol s'écrit bémol : sans cette indication, la portée afficherait le dièse équivalent.
@@ -295,24 +294,15 @@ export function buildScaleExerciseAlphaTex(
 
 interface ScalesDidacticLabProps {
   onLaunchExercise: (ctx: ActiveCourseExerciseContext, bpm: number) => void;
-  externalScaleId?: string | null;
 }
 
 export function ScalesDidacticLab({
   onLaunchExercise,
-  externalScaleId,
 }: ScalesDidacticLabProps) {
   const [selectedScaleId, setSelectedScaleId] = useState<string>(BASS_SCALES_CATALOG[0].id);
   const [selectedRootLabel, setSelectedRootLabel] = useState<string>('G');
   const [displayMode, setDisplayMode] = useState<'degrees' | 'notes'>('degrees');
   const [masteredIds, setMasteredIds] = useState<string[]>(() => loadMasteredScaleIds());
-
-  useEffect(() => {
-    if (!externalScaleId) return;
-    if (BASS_SCALES_CATALOG.some((s) => s.id === externalScaleId)) {
-      setSelectedScaleId(externalScaleId);
-    }
-  }, [externalScaleId]);
 
   const activeScale = useMemo(
     () => BASS_SCALES_CATALOG.find((s) => s.id === selectedScaleId) ?? BASS_SCALES_CATALOG[0],
@@ -347,6 +337,13 @@ export function ScalesDidacticLab({
     });
   };
 
+  // La forme part de la corde de Mi. En Do et en Ré, elle commence une corde plus haut ; en Mi et en Fa, les cordes à vide changent les doigts.
+  const fingers = positions.some((p) => p.fret === 0)
+    ? 'Avec les cordes à vide, suis les cases du dessin : un doigt par case.'
+    : activeRoot.stringNum === 3
+    ? activeScale.fingerPatternNote.replace(/\b(Mi|La|Ré)(?=[),])/g, (c) => ({ Mi: 'La', La: 'Ré', Ré: 'Sol' })[c]!)
+    : activeScale.fingerPatternNote;
+
   const launchScaleExercise = (kind: ScaleExerciseKind, label: string) => {
     const alphaTex = buildScaleExerciseAlphaTex(
       activeScale,
@@ -360,7 +357,7 @@ export function ScalesDidacticLab({
       weekNum: 0,
       sessionId: 'OUTIL-gammes',
       exerciseName: `${activeScale.shortName} de ${activeRoot.noteFr} · ${label}`,
-      description: `${activeScale.name} (${activeScale.formulaIntervals}). ${activeScale.fingerPatternNote}`,
+      description: `Doigts : ${fingers}`,
       paliers: [0, 1, 2, 3].map((i) => Math.round(min + ((target - min) * i) / 3)),
       activeBpm: min,
       alphaTex,
@@ -368,152 +365,56 @@ export function ScalesDidacticLab({
   };
 
   const isMastered = masteredIds.includes(activeScale.id);
+  const listen = () => {
+    previewTimers.current.forEach((t) => window.clearTimeout(t));
+    previewTimers.current = positions.map((p, idx) => window.setTimeout(() => playBassReferenceMidi(p.midi, 0.55, 0.4), idx * 320));
+  };
 
   return (
-    <section id="scales-didactic-lab" className="rounded-xl border border-emerald-500/35 bg-[#11161d] p-4 space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-
-        <button
-          type="button"
-          onClick={() => toggleMastered(activeScale.id)}
-          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-            isMastered
-              ? 'border-emerald-400 bg-emerald-500/20 text-emerald-100'
-              : 'border-[#334459] bg-[#16202c] text-[#c7d6e6] hover:border-emerald-400/60 hover:text-white'
-          }`}
-        >
-          <CheckCircle2 className={`h-3.5 w-3.5 ${isMastered ? 'text-emerald-300' : 'text-[#6e8299]'}`} />
-          {isMastered ? 'Gamme maîtrisée' : 'Marquer maîtrisée'}
-        </button>
-      </div>
-
-      {/* Scale picker */}
-      <div className="flex flex-wrap gap-1.5">
-        {BASS_SCALES_CATALOG.map((scale) => {
-          const active = scale.id === activeScale.id;
-          const done = masteredIds.includes(scale.id);
-          return (
-            <button
-              key={scale.id}
-              type="button"
-              onClick={() => setSelectedScaleId(scale.id)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                active
-                  ? 'border-emerald-400 bg-emerald-500/25 text-white'
-                  : 'border-[#273342] bg-[#0d1218] text-[#b4c4d6] hover:border-emerald-500/45 hover:text-white'
-              }`}
-            >
-              {done && <CheckCircle2 className="h-3 w-3 text-emerald-300" />}
-              {scale.shortName}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Key selector + Display toggle */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#243040] bg-[#0c1016] px-3 py-2.5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-[11px] font-medium text-[#8ea1b5]">Tonalité :</span>
-          {ROOT_OPTIONS.map((r) => (
-            <button
-              key={r.label}
-              type="button"
-              onClick={() => {
-                setSelectedRootLabel(r.label);
-                playBassReferenceMidi(r.midi, 0.7, 0.24);
-              }}
-              className={`rounded-md border px-2 py-1 font-['JetBrains_Mono'] text-[11px] font-semibold transition-colors ${
-                selectedRootLabel === r.label
-                  ? 'border-[#8a4fd1] bg-[#663399] text-white'
-                  : 'border-[#273342] bg-[#141a24] text-[#b4c4d6] hover:text-white'
-              }`}
-            >
-              {r.noteFr}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-md border border-[#273342] bg-[#141a24] p-0.5 text-[10px]">
-            <button
-              type="button"
-              onClick={() => setDisplayMode('degrees')}
-              className={`rounded px-2 py-1 font-semibold ${
-                displayMode === 'degrees' ? 'bg-emerald-600 text-white' : 'text-[#9ab0c4]'
-              }`}
-            >
-              Degrés (1·3·5)
-            </button>
-            <button
-              type="button"
-              onClick={() => setDisplayMode('notes')}
-              className={`rounded px-2 py-1 font-semibold ${
-                displayMode === 'notes' ? 'bg-emerald-600 text-white' : 'text-[#9ab0c4]'
-              }`}
-            >
-              Notes (Do·Ré…)
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              previewTimers.current.forEach((t) => window.clearTimeout(t));
-              previewTimers.current = positions.map((p, idx) => window.setTimeout(() => playBassReferenceMidi(p.midi, 0.55, 0.22), idx * 280));
-            }}
-            className="inline-flex items-center gap-1 rounded-md border border-emerald-500/45 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/25"
-          >
-            <Volume2 className="h-3 w-3" />
-            Écouter
+    <div className="space-y-6">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Gamme">
+        {BASS_SCALES_CATALOG.map((scale) => (
+          <button key={scale.id} type="button" className="btn btn-secondary" aria-pressed={scale.id === activeScale.id} onClick={() => setSelectedScaleId(scale.id)}>
+            {masteredIds.includes(scale.id) && <Check aria-label="Maîtrisée" className="h-4 w-4 text-success" />}
+            {scale.shortName}
           </button>
-        </div>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Note de départ">
+        <span className="mr-1 text-base text-muted">À partir de</span>
+        {ROOT_OPTIONS.map((r) => (
+          <button key={r.label} type="button" className="btn btn-secondary min-w-14 px-3" aria-pressed={selectedRootLabel === r.label} onClick={() => { setSelectedRootLabel(r.label); playBassReferenceMidi(r.midi, 0.7, 0.4); }}>{r.noteFr}</button>
+        ))}
       </div>
 
-      {/* Interactive Fretboard Diagram (click any dot to hear!) */}
-      <div className="overflow-x-auto rounded-lg border border-[#243040] bg-[#090d12] p-3">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-          <span className="font-semibold text-white">
-            {activeScale.name} en {activeRoot.noteFr} ({activeRoot.label}) ·{' '}
-            <span className="font-['JetBrains_Mono'] text-emerald-300">{activeScale.formulaIntervals}</span>
-          </span>
-          <span className="text-[#8ea1b5]">Clique sur une pastille pour entendre la note</span>
+      <section className="card" aria-label="Dessin de la gamme">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="min-w-0 flex-1 text-section font-bold text-white">{activeScale.name} de {activeRoot.noteFr}</h2>
+          <button type="button" className="btn btn-primary" onClick={listen}><Volume2 className="h-5 w-5" /> Écouter</button>
+          <button type="button" className="btn btn-quiet" onClick={() => setDisplayMode((m) => (m === 'degrees' ? 'notes' : 'degrees'))}>{displayMode === 'degrees' ? 'Voir les notes' : 'Voir les degrés'}</button>
         </div>
-
-        <table className="w-full min-w-[420px] border-collapse font-['JetBrains_Mono'] text-[11px]">
-          <thead>
-            <tr>
-              <th className="w-12 pb-1 text-left text-[10px] text-[#7c8fa3]">Corde</th>
-              {fretWindow.map((fret) => (
-                <th key={fret} className="pb-1 text-center text-[10px] text-[#7c8fa3]">
-                  {fret === 0 ? 'À vide' : `c.${fret}`}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {([1, 2, 3, 4] as const).map((sNum) => {
-              const sLabel = sNum === 1 ? 'G' : sNum === 2 ? 'D' : sNum === 3 ? 'A' : 'E';
-              const sColor = sNum === 4 ? 'bg-[#364152]' : 'bg-[#2a3340]';
-              return (
-                <tr key={sNum}>
-                  <td className="py-1.5 pr-2 font-bold text-[#c7d6e6]">{sLabel}</td>
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full min-w-[440px] border-collapse text-center">
+            <thead>
+              <tr className="text-sm text-muted">
+                <th className="w-12 pb-2 text-left font-normal">Corde</th>
+                {fretWindow.map((fret) => <th key={fret} className="pb-2 font-normal">{fret === 0 ? 'à vide' : `case ${fret}`}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {([1, 2, 3, 4] as const).map((s) => (
+                <tr key={s}>
+                  <td className="pr-2 text-left text-base font-semibold text-ink">{['Sol', 'Ré', 'La', 'Mi'][s - 1]}</td>
                   {fretWindow.map((fret) => {
-                    const match = positions.find((p) => p.stringNum === sNum && p.fret === fret);
+                    const match = positions.find((p) => p.stringNum === s && p.fret === fret);
                     return (
-                      <td
-                        key={fret}
-                        className="relative h-9 border-r border-[#243040] px-1 text-center align-middle"
-                      >
-                        <div className={`pointer-events-none absolute inset-x-0 top-1/2 h-[2px] -translate-y-1/2 ${sColor}`} />
+                      <td key={fret} className="relative h-12 border-r border-line align-middle">
+                        <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 bg-control/50" />
                         {match && (
                           <button
-                            type="button"
-                            onClick={() => playBassReferenceMidi(match.midi, 0.75, 0.25)}
-                            className={`relative z-10 inline-flex h-7 min-w-[28px] items-center justify-center rounded-full px-1.5 text-[10px] font-bold shadow transition-transform hover:scale-110 ${
-                              match.isRoot
-                                ? 'border border-[#e3c28d] bg-[#663399] text-white'
-                                : 'border border-emerald-400/70 bg-emerald-600/90 text-white'
-                            }`}
-                            title={`${match.noteFr} (degré ${match.degree}) — case ${match.fret}`}
+                            type="button" onClick={() => playBassReferenceMidi(match.midi, 0.75, 0.4)}
+                            aria-label={`${match.noteFr}, degré ${match.degree}, corde de ${['Sol', 'Ré', 'La', 'Mi'][s - 1]}, ${fret === 0 ? 'à vide' : `case ${fret}`}`}
+                            className={`relative z-10 inline-flex h-11 min-w-11 items-center justify-center rounded-full px-2 text-base font-bold ${match.isRoot ? 'bg-accent text-white ring-2 ring-accent-ink' : 'bg-raised text-white ring-1 ring-control'}`}
                           >
                             {displayMode === 'degrees' ? match.degree : match.noteFr}
                           </button>
@@ -522,69 +423,52 @@ export function ScalesDidacticLab({
                     );
                   })}
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Didactic explanation cards */}
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3 text-xs">
-        <div className="rounded-lg border border-[#243040] bg-[#0c1016] p-3">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-emerald-300">
-            Couleur & usage
-          </div>
-          <p className="mt-1 font-medium text-white">{activeScale.colorMood}</p>
-          <p className="mt-1 text-[11px] leading-relaxed text-[#a3b3c6]">{activeScale.whenToUse}</p>
+              ))}
+            </tbody>
+          </table>
         </div>
-        <div className="rounded-lg border border-[#243040] bg-[#0c1016] p-3">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-[#c9a7eb]">
-            Astuce pédagogique
-          </div>
-          <p className="mt-1 text-[11px] leading-relaxed text-[#c9d4e0]">{activeScale.bassTip}</p>
-        </div>
-        <div className="rounded-lg border border-[#243040] bg-[#0c1016] p-3">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-[#e3c28d]">
-            Doigtés main gauche
-          </div>
-          <p className="mt-1 font-['JetBrains_Mono'] text-[11px] leading-relaxed text-[#ede9f5]">
-            {activeScale.fingerPatternNote}
-          </p>
-          {activeRoot.fret === 0 && (
-            <p className="mt-1.5 text-[10px] leading-relaxed text-amber-200/90">
-              En {activeRoot.noteFr} à vide (case 0), remplace le doigt grave par la corde à vide (0) et reste en cases 1 à 4.
-            </p>
-          )}
-        </div>
-      </div>
-
-      {/* 4 playable didactic exercises generated directly from the selected scale & key */}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
-        {[
-          { kind: 'updown' as const, label: 'Monter & descendre', desc: 'Ancrer la forme en noires larges' },
-          { kind: 'thirds' as const, label: 'Séquence en tierces', desc: '1-3 · 2-4 · 3-5 pour maîtriser l’oreille' },
-          { kind: 'arpeggio' as const, label: 'Arpège 1–3–5–8', desc: 'Les notes fortes de l’accord' },
-          { kind: 'groove' as const, label: 'Groove musical', desc: '2 doubles + croche & noire pointée' },
-        ].map((item) => (
-          <button
-            key={item.kind}
-            type="button"
-            onClick={() => launchScaleExercise(item.kind, item.label)}
-            className="group flex flex-col justify-between rounded-lg border border-[#273342] bg-[#141c26] p-3 text-left transition-colors hover:border-emerald-400/70 hover:bg-[#192431]"
-          >
-            <div>
-              <div className="flex items-center justify-between gap-2 text-xs font-semibold text-white">
-                <span>{item.label}</span>
-                <Play className="h-3.5 w-3.5 text-emerald-300 transition-transform group-hover:translate-x-0.5" />
-              </div>
-              <p className="mt-1 text-[10px] leading-relaxed text-[#9cb0c4]">{item.desc}</p>
+        <p className="mt-3 text-base text-muted">Violet : la fondamentale et son octave. Touche une note pour l’entendre.</p>
+        <dl className="mt-5 space-y-2 text-base leading-relaxed">
+          {[
+            ['Écarts', `${activeScale.formulaIntervals.replace(/½T/g, '½').replace(/T/g, '1')} (en tons)`],
+            ['Doigts', fingers],
+            ['Couleur', activeScale.colorMood],
+            ['Pour jouer', activeScale.whenToUse],
+            ['Conseil', activeScale.bassTip],
+          ].map(([label, text]) => (
+            <div key={label} className="sm:flex sm:gap-3">
+              <dt className="shrink-0 text-sm text-muted sm:w-24 sm:pt-0.5">{label}</dt>
+              <dd className="text-ink">{text}</dd>
             </div>
-            <div className="mt-2 font-['JetBrains_Mono'] text-[10px] text-emerald-300">
-              {activeScale.shortName} {activeRoot.noteFr} · {activeScale.suggestedBpm.min}→{activeScale.suggestedBpm.target} BPM
-            </div>
-          </button>
-        ))}
-      </div>
-    </section>
+          ))}
+        </dl>
+      </section>
+
+      <section>
+        <h2 className="text-section font-bold text-white">À jouer</h2>
+        <ul className="mt-2 divide-y divide-line rounded-card bg-surface px-5">
+          {([
+            ['updown', 'Monter et descendre', 'Une note par temps, pour ancrer la forme.'],
+            ['thirds', skipName(activeScale), activeScale.degrees.length < 7 ? 'Saute une note de la gamme, puis reviens en arrière.' : 'Une note sur deux : 1-3, 2-4, 3-5…'],
+            ['arpeggio', 'Arpège', 'Les notes de l’accord : fondamentale, tierce, quinte, octave.'],
+            ['groove', 'Petit groove', 'La gamme dans un vrai rythme.'],
+          ] as const).map(([kind, label, text]) => (
+            <li key={kind}>
+              <button type="button" onClick={() => launchScaleExercise(kind, label)} className="flex min-h-16 w-full items-center gap-4 py-3 text-left">
+                <Play className="h-5 w-5 shrink-0 text-accent-ink" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-base font-semibold text-white">{label}</span>
+                  <span className="block text-sm text-muted">{text}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <button type="button" className="btn btn-quiet -ml-2" onClick={() => toggleMastered(activeScale.id)}>
+        <Check className={`h-5 w-5 ${isMastered ? 'text-success' : ''}`} /> {isMastered ? 'Je connais cette gamme' : 'Marquer comme connue'}
+      </button>
+    </div>
   );
 }
