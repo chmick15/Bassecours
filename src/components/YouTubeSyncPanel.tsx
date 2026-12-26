@@ -789,7 +789,9 @@ export function YouTubeSyncPanel({
   const searchQuery = encodeURIComponent(`${songArtist} ${songTitle} bass backing track`);
   const youtubeSearchUrl = `https://www.youtube.com/results?search_query=${searchQuery}`;
   const rateMismatch = Math.abs(appliedYtRate - playbackSpeed) > 0.04;
-  const syncGood = liveDriftSec === null || Math.abs(liveDriftSec) <= 0.35;
+  // Sans repère, l'écart mesuré ne prouve rien : la vidéo et la tablature partent ensemble, puis s'éloignent.
+  const unsynced = syncPoints.length === 0;
+  const syncGood = !unsynced && (liveDriftSec === null || Math.abs(liveDriftSec) <= 0.35);
 
   function handleAddCustomSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -948,11 +950,9 @@ export function YouTubeSyncPanel({
                         <span className="text-warning">{ytError}</span>
                       ) : ytReady ? (
                         <>
-                          <CheckCircle2
-                            className={`h-5 w-5 ${syncGood ? 'text-success' : 'text-warning'}`}
-                          />
+                          {!unsynced && <CheckCircle2 className={`h-5 w-5 ${syncGood ? 'text-success' : 'text-warning'}`} />}
                           <span className={syncGood ? 'text-success' : 'text-warning'}>
-                            {!ytPlaying ? 'Prête' : liveDriftSec === null || syncGood ? 'Synchronisée' : 'Synchronisation…'}
+                            {unsynced ? (Math.abs(offsetSec) < 0.01 ? 'Non calée' : 'Calée à la main') : !ytPlaying ? 'Prête' : syncGood ? 'Synchronisée' : 'Synchronisation…'}
                           </span>
                         </>
                       ) : (
@@ -1116,7 +1116,7 @@ export function YouTubeSyncPanel({
 
               {selectedVideoId && syncPoints.length === 0 && Math.abs(offsetSec) < 0.01 && (
                 <p className="text-sm leading-relaxed text-warning">
-                  Aucun repère Songsterr dans ce fichier : mets en pause sur la 1ʳᵉ note puis clique « Caler ici » ou « + Repère ».
+                  Ce fichier n’a pas de repères. Réimporte la chanson avec le script de capture actuel, ou ouvre « Décalage », mets en pause sur la 1ʳᵉ note, puis clique « Caler ici ».
                 </p>
               )}
             </div>

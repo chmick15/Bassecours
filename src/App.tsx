@@ -134,6 +134,7 @@ import {
   buildLyricPhrases,
   buildPlaybackLyricCues,
   getLyricCues,
+  lyricsWarnings,
   hasAvailableLyrics,
   LyricPhrase,
   midiTickToScoreTick,
@@ -185,6 +186,8 @@ function applyScoreThemeResources(settings: alphaTab.Settings, theme: ScoreTheme
   // Des chiffres lisibles la basse en main, et des lignes un peu plus écartées pour qu'ils ne se touchent pas.
   res.tablatureFont = new alphaTab.model.Font('Arial, sans-serif', 18);
   res.graceFont = new alphaTab.model.Font('Arial, sans-serif', 14);
+  // Les consignes citent les mesures par leur numéro : il doit se lire, même quand la partition est réduite.
+  res.barNumberFont = new alphaTab.model.Font('Arial, sans-serif', 15);
   res.engravingSettings.tabLineSpacing = 16;
   if (theme === 'dark') {
     res.staffLineColor = new alphaTab.model.Color(88, 88, 96, 255);
@@ -254,14 +257,21 @@ function applyScoreStaffMode(
 /** Sur téléphone, quatre mesures par ligne se chevauchent : chiffres, crochets et points deviennent illisibles. */
 const normalBarsPerRow = () => (window.innerWidth < 640 ? 2 : 4);
 
+/** Combien de lettres de paroles sous chaque mesure, espaces compris. */
+function lettersPerBar(score: alphaTab.model.Score, cues: TimedLyricCue[]): number[] {
+  const letters = score.masterBars.map(() => 0);
+  for (const cue of cues) letters[cue.barIndex] += cue.text.length + 1;
+  return letters;
+}
+
 /**
  * Une dernière ligne complète prend toute la largeur, comme les autres : sinon ses mesures paraissent plus courtes,
  * alors qu'elles durent autant. Une ligne incomplète reste compacte : une seule mesure étirée tromperait aussi.
  */
-function fitRows(settings: alphaTab.Settings, score: alphaTab.model.Score | null, shown: number): void {
+function fitRows(settings: alphaTab.Settings, score: alphaTab.model.Score | null, shown: number, cues: TimedLyricCue[]): void {
   const perRow = settings.display.barsPerRow;
   // Sur téléphone, une mesure pleine de doubles croches prend toute la ligne.
-  const roomy = score && perRow === 2 && window.innerWidth < 640 ? roomyRows(score, window.innerWidth < 360 ? 6 : 8, shown) : null;
+  const roomy = score && perRow === 2 && window.innerWidth < 640 ? roomyRows(score, window.innerWidth < 360 ? 6 : 8, shown, lettersPerBar(score, cues)) : null;
   settings.display.systemsLayoutMode = roomy ? alphaTab.SystemsLayoutMode.UseModelLayout : alphaTab.SystemsLayoutMode.Automatic;
   if (roomy) {
     settings.display.lastSystemFillThreshold = roomy.full ? 0 : 1;
@@ -680,6 +690,8 @@ export default function App() {
       applyAdaptationsToScore(rawScore, initialConfigs, api.settings);
       applyScoreStaffMode(rawScore, api.settings, staffMode, showTabRhythmRef.current);
       applySlapSounds(rawScore);
+      // Un seul instrument à l'écran : son nom sur la première ligne suffit, les autres lignes gagnent la place.
+      rawScore.stylesheet.singleTrackTrackNamePolicy = alphaTab.model.TrackNamePolicy.FirstSystem;
 
       const { visible, focus, resolvedMode } = selection;
 
@@ -717,7 +729,7 @@ export default function App() {
       // Reserve clean vertical room below every TAB system row for Songsterr-style lyrics
       api.settings.display.systemPaddingBottom = showLyricsRef.current && lyricsAvailable ? 34 : 12;
       api.settings.display.lastSystemPaddingBottom = showLyricsRef.current && lyricsAvailable ? 42 : 16;
-      fitRows(api.settings, rawScore, visible[0] ?? 0);
+      fitRows(api.settings, rawScore, visible[0] ?? 0, showLyricsRef.current ? extractedCues : []);
       api.updateSettings();
 
       setConfigs(initialConfigs);
@@ -2195,7 +2207,7 @@ export default function App() {
       api.settings.display.barsPerRow = -1;
       api.settings.display.stretchForce = 1.0;
     }
-    fitRows(api.settings, scoreRef.current, visibleIndexesRef.current[0] ?? 0);
+    fitRows(api.settings, scoreRef.current, visibleIndexesRef.current[0] ?? 0, showLyricsRef.current ? lyricCuesRef.current : []);
     api.updateSettings();
     api.render();
   }
@@ -2248,6 +2260,7 @@ export default function App() {
     if (!api) return;
     api.settings.display.systemPaddingBottom = next && lyricCues.length > 0 ? 34 : 12;
     api.settings.display.lastSystemPaddingBottom = next && lyricCues.length > 0 ? 42 : 16;
+    fitRows(api.settings, score, visibleIndexesRef.current[0] ?? 0, next ? lyricCuesRef.current : []);
     api.updateSettings();
     if (score) {
       api.renderScore(score, visibleIndexesRef.current);
@@ -2537,9 +2550,10 @@ export default function App() {
     const existing: LibrarySong[] = [];
     const updated: LibrarySong[] = [];
     const failed: ImportReport['failed'] = [];
-    const warnings: string[] = [];
+    /** Un même avertissement pour plusieurs chansons ne se dit qu'une fois. */
+    const said = new Map<string, Set<string>>();
     const api = apiRef.current;
-    if (!api) return { added, existing, updated, warnings, failed: [{ fileName: 'Import', reason: 'le lecteur n’est pas encore prêt, réessaie' }] };
+    if (!api) return { added, existing, updated, warnings: [], failed: [{ fileName: 'Import', reason: 'le lecteur n’est pas encore prêt, réessaie' }] };
     for (const item of items) {
       // Plusieurs fichiers à la suite : l'écran reste vivant entre deux.
       await new Promise((next) => { setTimeout(next, 0); });
@@ -2549,7 +2563,7 @@ export default function App() {
           const text = new TextDecoder().decode(item.bytes);
           const candidates = parseSongsterrHar(text, item.fileName);
           for (const cand of candidates) {
-            warnings.push(...(cand.warnings ?? []).map((w) => `${cand.title} : ${w}`));
+            for (const w of [...(cand.warnings ?? []), ...lyricsWarnings(cand.musicXml, cand.songJson)]) said.set(w, (said.get(w) ?? new Set()).add(cand.title));
             const dup = findDuplicateSong(librarySongsRef.current, {
               title: cand.title,
               artist: cand.artist,
@@ -2647,7 +2661,7 @@ export default function App() {
       }
     }
 
-    return { added, existing, updated, warnings, failed };
+    return { added, existing, updated, warnings: [...said].map(([w, titles]) => `${[...titles].join(', ')} : ${w}`), failed };
   }
 
   async function handleImportFiles(files: File[]): Promise<ImportReport> {
@@ -3283,8 +3297,9 @@ export default function App() {
           {activeView === 'practice' && (
             <>
               <div className="flex flex-wrap items-center gap-2 pt-2">
-                <button type="button" className="btn btn-quiet -ml-2" onClick={leaveSong}>
-                  <ArrowLeft className="h-5 w-5" /> {songBack === 'parcours' ? 'Revenir à ma séance' : songBack === 'tools' ? (pathBeforeSong.current ? 'Mon exercice' : 'S’entraîner') : songBack === 'search' ? 'Recherche' : 'Morceaux'}
+                {/* Sur téléphone, la flèche suffit : la place va au titre. */}
+                <button type="button" className="btn btn-quiet -ml-2 min-w-11 px-2" onClick={leaveSong}>
+                  <ArrowLeft className="h-5 w-5 shrink-0" /> <span className="sr-only sm:not-sr-only">{songBack === 'parcours' ? 'Revenir à ma séance' : songBack === 'tools' ? (pathBeforeSong.current ? 'Mon exercice' : 'S’entraîner') : songBack === 'search' ? 'Recherche' : 'Morceaux'}</span>
                 </button>
                 <h1 className="min-w-0 flex-1 truncate text-section font-bold text-white">{scoreTitle}</h1>
                 {youtubeVideos.length > 0 && (
@@ -3441,7 +3456,8 @@ export default function App() {
               </div>
             )}
 
-                {showLyrics && hasLyrics && lyricPhrases.length > 0 && (
+                {/* Pendant l'express, la place va à la partition. */}
+                {showLyrics && hasLyrics && lyricPhrases.length > 0 && !express && (
                   <LiveLyricsBar
                     phrases={lyricPhrases}
                     currentTick={currentTick}
@@ -3463,7 +3479,7 @@ export default function App() {
             <div className={activeView === 'practice' ? 'relative min-h-0 shrink grow basis-[0px]' : 'relative'}>
               <div
                 ref={scoreHostRef}
-                className={`demi-trait isolate z-0 overflow-auto p-1 sm:p-3 ${scoreTheme === 'dark' ? 'bg-[#18181b] text-[#f0f0f4]' : 'bg-[#faf9fc] text-[#14111b]'} ${isExerciseMode ? `relative min-h-[230px] ${inSession ? 'max-h-[calc(100dvh-21rem)] sm:max-h-[calc(100dvh-16rem)]' : 'max-h-[calc(100dvh-15.5rem)] sm:max-h-[calc(100dvh-14.5rem)]'}` : 'absolute inset-0'}`}
+                className={`demi-trait isolate z-0 overflow-auto p-1 sm:p-3 ${scoreTheme === 'dark' ? 'bg-night text-night-ink' : 'bg-paper text-paper-ink'} ${isExerciseMode ? `relative min-h-[230px] ${inSession ? 'max-h-[calc(100dvh-21rem)] sm:max-h-[calc(100dvh-16rem)]' : 'max-h-[calc(100dvh-15.5rem)] sm:max-h-[calc(100dvh-14.5rem)]'}` : 'absolute inset-0'}`}
               >
                   <div className="relative">
                     <div ref={alphaTabHostRef} className="at-wrap" data-score-theme={scoreTheme} />
@@ -3538,13 +3554,13 @@ export default function App() {
             className="relative z-10 -my-2.5 block h-8 w-full cursor-pointer accent-accent-ink"
           />
           <div className="mx-auto flex min-h-[72px] max-w-bar items-center gap-1 px-3 sm:gap-2 sm:px-6">
-            <button type="button" className="btn btn-quiet px-2" onClick={handleJumpToStart} disabled={!playerReady || tracks.length === 0} aria-label="Revenir au début"><SkipBack className="h-5 w-5" /></button>
+            <button type="button" className="btn btn-quiet px-2 max-[359px]:hidden" onClick={handleJumpToStart} disabled={!playerReady || tracks.length === 0} aria-label="Revenir au début"><SkipBack className="h-5 w-5" /></button>
             <button type="button" className="btn btn-primary min-w-14 px-4 sm:min-w-32" onClick={handleTogglePlayPause} disabled={playDisabled} aria-label={playLabel}>{playIcon}<span className="hidden sm:inline">{playLabel}</span></button>
             <span className="hidden text-sm tabular-nums text-muted lg:inline">Mesure {snapshot.barIndex + 1} sur {snapshot.totalBars}</span>
             <div className="ml-auto flex items-center" role="group" aria-label="Vitesse">
-              <button type="button" className="btn btn-quiet px-3" onClick={() => handleTargetBpmChange(Math.max(30, targetBpm - 5))} aria-label="Ralentir de 5">−</button>
-              <button type="button" className="min-h-11 min-w-20 text-base font-semibold tabular-nums text-white" onClick={() => handleTargetBpmChange(baseTempoBpm)} title="Revenir au tempo du morceau">{targetBpm} BPM</button>
-              <button type="button" className="btn btn-quiet px-3" onClick={() => handleTargetBpmChange(Math.min(240, targetBpm + 5))} aria-label="Accélérer de 5">+</button>
+              <button type="button" className="btn btn-quiet min-w-11 px-0" onClick={() => handleTargetBpmChange(Math.max(30, targetBpm - 5))} aria-label="Ralentir de 5">−</button>
+              <button type="button" className="min-h-11 min-w-16 whitespace-nowrap text-base font-semibold tabular-nums text-white sm:min-w-20" onClick={() => handleTargetBpmChange(baseTempoBpm)} title="Revenir au tempo du morceau">{targetBpm} BPM</button>
+              <button type="button" className="btn btn-quiet min-w-11 px-0" onClick={() => handleTargetBpmChange(Math.min(240, targetBpm + 5))} aria-label="Accélérer de 5">+</button>
             </div>
             <button type="button" className="btn btn-secondary px-3" aria-pressed={isLooping} onClick={() => (isLooping ? handleClearLoop() : handleLoopCurrentBar())} title={isLooping ? 'Arrêter la boucle' : 'Répéter cette mesure. Pour plusieurs mesures, glisse sur la partition.'}>
               <Repeat className="h-5 w-5" /><span className="hidden md:inline">Boucle</span>

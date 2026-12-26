@@ -16,6 +16,22 @@
   --color-success: #7fd6a8;
   --color-warning: #e3c28d;
   --color-danger: #f3a6a6;
+  /* Bouton allumé : un réglage en cours, ou le choix actif. */
+  --color-selected: #3a2f57;
+  /* La partition a deux fonds au choix. « night » : le fond sombre ; « paper » : le fond clair. */
+  --color-night: #18181b;
+  --color-night-bar: #141418;
+  --color-night-line: #2c2c34;
+  --color-night-ink: #f0f0f4;
+  --color-night-soft: #d4d4e0;
+  --color-night-muted: #a5a5b4;
+  --color-paper: #faf9fc;
+  --color-paper-bar: #f4f2f8;
+  --color-paper-line: #e4e0ef;
+  --color-paper-ink: #1a1626;
+  --color-paper-soft: #39314c;
+  --color-paper-muted: #5f5775;
+  --color-paper-accent: #532980;
   /* Titres : page (rubrique), title (étape, exercice), section, lead (sous-titre et texte de leçon). */
   --text-page: 30px;
   --text-title: 26px;
@@ -64,7 +80,7 @@
   }
   .btn-secondary:hover,
   .btn-secondary[aria-pressed="true"] {
-    background: #3a2f57;
+    background: var(--color-selected);
   }
   .btn-secondary[aria-pressed="true"] {
     color: #fff;
@@ -94,7 +110,7 @@
   }
   /* Le même aspect « activé » que les autres boutons. */
   .btn-quiet[aria-pressed="true"] {
-    background: #3a2f57;
+    background: var(--color-selected);
     color: #fff;
     box-shadow: inset 0 0 0 1px var(--color-accent-ink);
   }
@@ -114,15 +130,27 @@
   html,
   body {
     font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    background-color: #0d0b12;
-    color: #ede9f5;
+    background-color: var(--color-bg);
+    color: var(--color-ink);
     margin: 0;
     -webkit-font-smoothing: antialiased;
   }
 
+  /* Au clavier, ce qu'on atteint s'arrête au-dessus de la barre du bas, et sous celle du haut. */
+  :where(a, button, summary, input, select, textarea) {
+    scroll-margin: 104px 0 96px;
+  }
+
   :focus-visible {
-    outline: 2px solid #c9a7eb;
+    outline: 2px solid var(--color-accent-ink);
     outline-offset: 2px;
+  }
+
+  /* Pas de mot seul sur la dernière ligne, quand le navigateur sait le faire. */
+  p,
+  li,
+  summary {
+    text-wrap: pretty;
   }
 
   h1,
@@ -132,12 +160,12 @@
   }
 }
 
-/* alphaTab live karaoke cursor & selection in Rebecca Purple (#663399) */
+/* La partition dessinée par alphaTab : curseur, passage choisi, thème. */
 .at-wrap {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  color: #181424;
+  color: var(--color-paper-ink);
 }
 
 .at-surface {
@@ -192,8 +220,8 @@
 
 /* Native dark score theme surface matching Songsterr matte charcoal */
 .at-wrap[data-score-theme="dark"] {
-  background-color: #18181b;
-  color: #f0f0f4;
+  background-color: var(--color-night);
+  color: var(--color-night-ink);
 }
 
 .at-wrap[data-score-theme="dark"] .at-cursor-bar {

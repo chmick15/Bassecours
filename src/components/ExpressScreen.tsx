@@ -47,14 +47,14 @@ export function ExpressBar({ x, step, onStep, onDone }: { x: Express; step: 0 | 
           <p className="max-w-read text-base leading-relaxed text-ink">{expressText(x, step)}</p>
         </div>
         {step === 4 ? (
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn btn-quiet" onClick={click(() => onStep(3))}>Précédent</button>
+          <div className="flex w-full justify-between gap-2 sm:w-auto">
+            <button type="button" className="btn btn-quiet -ml-2 min-w-11 px-2 sm:ml-0" aria-label="Précédent" onClick={click(() => onStep(3))}><ArrowLeft className="h-5 w-5" /> <span className="hidden sm:inline">Précédent</span></button>
             <button type="button" className="btn btn-secondary" onClick={click(() => onDone(false))}>Pas encore</button>
             <button type="button" className="btn btn-primary" onClick={click(() => onDone(true))}><Check className="h-5 w-5" /> J’y arrive</button>
           </div>
         ) : (
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn btn-quiet" onClick={click(() => onStep(step === 0 ? 'plan' : 2))}>Précédent</button>
+          <div className="flex w-full justify-between gap-2 sm:w-auto">
+            <button type="button" className="btn btn-quiet -ml-2 min-w-11 px-2 sm:ml-0" aria-label="Précédent" onClick={click(() => onStep(step === 0 ? 'plan' : 2))}><ArrowLeft className="h-5 w-5" /> <span className="hidden sm:inline">Précédent</span></button>
             <button type="button" className="btn btn-primary" onClick={click(() => onStep(step === 0 ? 1 : 4))}>Étape suivante <ArrowRight className="h-5 w-5" /></button>
           </div>
         )}

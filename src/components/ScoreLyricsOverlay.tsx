@@ -145,10 +145,13 @@ function interpolateCueX(bar: RenderedBarLayout, cue: TimedLyricCue): number {
   return bar.contentLeft;
 }
 
-const LYRIC_FONT_PX = 11.5;
+const LYRIC_FONT_PX = 14;
+const LYRIC_MIN_PX = 10;
 /** Clear space between two words / two syllables of one word, in pixels. */
 const WORD_GAP = 5;
 const SYLLABLE_GAP = 0;
+/** px-0.5 on both sides of a syllable. */
+const SYLLABLE_PAD = 4;
 let measureCtx: CanvasRenderingContext2D | null = null;
 const widthCache = new Map<string, number>();
 
@@ -163,7 +166,7 @@ function measureSyllableWidth(text: string): number {
     if (measureCtx) measureCtx.font = `600 ${LYRIC_FONT_PX}px ${family}`;
   }
   const textWidth = measureCtx?.measureText(text).width ?? text.length * 6.5;
-  const width = Math.ceil(textWidth) + 4; // + px-0.5 on both sides
+  const width = Math.ceil(textWidth) + SYLLABLE_PAD;
   // Web fonts may still be loading on the first draw: only remember final widths
   if (!document.fonts || document.fonts.status === 'loaded') widthCache.set(text, width);
   return width;
@@ -215,13 +218,20 @@ export function ScoreLyricsOverlay({
     return systems
       .map((sys) => {
         const items: PlacedLyricItem[] = [];
+        const maxRight = Math.max(sys.maxX, sys.minX + 120);
+        // Une ligne trop pleine s'écrit plus petit : aucune syllabe ne doit sortir de la partition.
+        const row = sys.bars.flatMap((bar) => cuesByBar.get(bar.barIndex) ?? []);
+        // Les espaces entre les syllabes ne rétrécissent pas : seul le texte change de taille.
+        const spaces = row.reduce((sum, cue) => sum + SYLLABLE_PAD + 1 + gapBefore(cue), 0);
+        const text = row.reduce((sum, cue) => sum + measureSyllableWidth(cue.text) - SYLLABLE_PAD, 0);
+        const size = Math.max(LYRIC_MIN_PX, Math.min(LYRIC_FONT_PX, Math.floor(((LYRIC_FONT_PX * (maxRight - sys.minX - 4 - spaces)) / Math.max(1, text)) * 2) / 2));
         for (const bar of sys.bars) {
           const barCues = cuesByBar.get(bar.barIndex);
           if (!barCues?.length) continue;
           const barItems: PlacedLyricItem[] = [];
           for (const cue of barCues) {
             const rawX = interpolateCueX(bar, cue);
-            const width = measureSyllableWidth(cue.text);
+            const width = Math.ceil(((measureSyllableWidth(cue.text) - SYLLABLE_PAD) * size) / LYRIC_FONT_PX) + SYLLABLE_PAD;
             // Center short syllables gently under the notehead while keeping left edge inside the bar
             const centeredLeft = Math.max(bar.x + 1, rawX - Math.min(8, Math.round(width * 0.35)));
             barItems.push({
@@ -272,7 +282,6 @@ export function ScoreLyricsOverlay({
         items.sort((a, b) => a.cue.tick - b.cue.tick || a.left - b.left);
 
         // Final system-wide collision guard (prevents overlap even on extremely narrow bars)
-        const maxRight = Math.max(sys.maxX, sys.minX + 120);
         for (let i = 1; i < items.length; i++) {
           const prev = items[i - 1];
           const curr = items[i];
@@ -282,25 +291,17 @@ export function ScoreLyricsOverlay({
             curr.left = minLeft;
           }
         }
-        const last = items[items.length - 1];
-        const overflow = last.left + last.width - maxRight;
-        if (overflow > 0) {
-          for (let i = items.length - 1; i >= 0; i--) {
-            items[i].left = Math.max(sys.minX + 2, items[i].left - overflow);
-          }
-          for (let i = 1; i < items.length; i++) {
-            const prev = items[i - 1];
-            const curr = items[i];
-            const minLeft = prev.left + prev.width + gapBefore(curr.cue);
-            if (curr.left < minLeft) {
-              curr.left = minLeft;
-            }
-          }
+        // Ce qui déborde à droite repousse ses voisines vers la gauche, juste assez.
+        let limit = maxRight;
+        for (let i = items.length - 1; i >= 0; i--) {
+          items[i].left = Math.max(sys.minX + 2, Math.min(items[i].left, limit - items[i].width));
+          limit = items[i].left - gapBefore(items[i].cue);
         }
 
         return {
           systemIndex: sys.systemIndex,
           top: Math.round(sys.yBottom + 6),
+          size,
           items,
         };
       })
@@ -346,19 +347,20 @@ export function ScoreLyricsOverlay({
               style={{
                 left: `${Math.round(item.left)}px`,
                 top: `${row.top}px`,
+                fontSize: `${row.size}px`,
               }}
-              className={`pointer-events-auto absolute cursor-pointer whitespace-nowrap rounded-sm px-0.5 font-sans text-[11.5px] leading-[17px] tracking-[-0.015em] transition-colors duration-75 ${
+              className={`pointer-events-auto absolute cursor-pointer whitespace-nowrap rounded-sm px-0.5 font-sans leading-[18px] tracking-[-0.015em] transition-colors duration-75 ${
                 isActive
                   ? darkScore
                     ? 'bg-emerald-500/25 font-semibold text-emerald-300 ring-1 ring-emerald-400/40'
                     : 'bg-emerald-600/15 font-semibold text-emerald-800 ring-1 ring-emerald-600/30'
                   : isPast
                   ? darkScore
-                    ? 'text-[#9c9ca9] hover:text-[#e4e4ec]'
-                    : 'text-[#6c6482] hover:text-[#1b1628]'
+                    ? 'text-night-muted hover:text-night-ink'
+                    : 'text-paper-muted hover:text-paper-ink'
                   : darkScore
-                  ? 'text-[#d0d0dc] hover:text-white'
-                  : 'text-[#2b243c] hover:text-[#532980]'
+                  ? 'text-night-soft hover:text-white'
+                  : 'text-paper-soft hover:text-paper-accent'
               }`}
               title={`Aller à m.${item.cue.barIndex + 1} (${item.cue.text})`}
             >

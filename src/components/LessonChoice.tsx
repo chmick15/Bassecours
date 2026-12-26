@@ -1,11 +1,12 @@
-import { Check, ChevronRight, Music2, Upload, Volume2 } from 'lucide-react';
+import { Check, ChevronRight, ExternalLink, Music2, Upload, Volume2 } from 'lucide-react';
 import type { CourseWeek } from '../features/pedagogy/courseModel';
 import { adviceOf, barsText, fitText, passageRange, type LessonPick } from '../features/pedagogy/songPlaces';
-import { ideasOf } from '../features/pedagogy/songIdeas';
+import { ideasOf, songsterrSearch } from '../features/pedagogy/songIdeas';
 import { SongIdeas } from './SongIdeas';
 import type { SongFit } from '../features/pedagogy/songFit';
 import { playBassReferenceMidi } from '../lib/bassTonePlayer';
 import type { LibrarySong } from '../lib/libraryStore';
+import { ownedSong } from '../lib/songMatch';
 
 type PlaySong = (song: LibrarySong, range?: { startBar: number; endBar: number; label?: string; percent?: number }) => void;
 
@@ -37,14 +38,33 @@ export function LessonChoice({ picks, played, onPick, onAll }: { picks: LessonPi
   );
 }
 
-/** Un seul repli pour toutes les vraies chansons de la semaine : celles à importer, puis comment accompagner sans rien importer. */
+/** La chanson que le programme conseille cette semaine : à télécharger, ou déjà là. Les autres idées sont repliées dessous. */
 export function WeekSongs({ week, songs, onPlay, onImport }: { week: CourseWeek; songs: LibrarySong[]; onPlay: PlaySong; onImport?: () => void }) {
   const advice = adviceOf(week);
+  const ideas = ideasOf(week);
+  const wanted = ideas.find((s) => s.course);
+  const mine = wanted && ownedSong(songs, wanted);
   return (
+    <>
+    {wanted && (
+      <section className="card mt-8" aria-labelledby="chanson-semaine">
+        <h2 id="chanson-semaine" className="text-section font-bold text-white">{mine ? 'La chanson de la semaine' : 'À télécharger cette semaine'}</h2>
+        <p className="mt-2 text-lead font-semibold text-white">{wanted.title} <span className="font-normal text-muted">{wanted.artist}</span></p>
+        <p className="mt-1 text-base leading-relaxed text-ink">{wanted.work}.{!mine && ' Ouvre-la sur Songsterr avec le script de capture, puis importe le fichier ici.'}</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {mine ? <button type="button" className="btn btn-secondary" onClick={() => onPlay(mine)}>Ouvrir la chanson</button> : (
+            <>
+              <a href={songsterrSearch(wanted)} target="_blank" rel="noreferrer" className="btn btn-secondary">Chercher sur Songsterr <ExternalLink className="h-4 w-4" /></a>
+              {onImport && <button type="button" className="btn btn-quiet" onClick={onImport}><Upload className="h-5 w-5" /> Importer le fichier</button>}
+            </>
+          )}
+        </div>
+      </section>
+    )}
     <details className="mt-3 text-base">
-      <summary className="inline-flex min-h-11 cursor-pointer items-center text-left font-semibold text-accent-ink">Des chansons connues pour cette semaine</summary>
+      <summary className="inline-flex min-h-11 cursor-pointer items-center text-left font-semibold text-accent-ink">{wanted ? 'D’autres chansons pour cette semaine' : 'Des chansons connues pour cette semaine'}</summary>
       <div className="mt-2 rounded-xl bg-raised px-5 pb-5 pt-1">
-        <SongIdeas ideas={ideasOf(week)} songs={songs} onOpen={(song) => onPlay(song)} />
+        <SongIdeas ideas={ideas.filter((s) => !s.course)} songs={songs} onOpen={(song) => onPlay(song)} />
         {onImport && <button type="button" className="btn btn-quiet -ml-2 mt-2" onClick={onImport}><Upload className="h-5 w-5" /> Importer une chanson</button>}
         {advice && (
           <details className="mt-2 border-t border-line pt-2">
@@ -59,6 +79,7 @@ export function WeekSongs({ week, songs, onPlay, onImport }: { week: CourseWeek;
         )}
       </div>
     </details>
+    </>
   );
 }
 

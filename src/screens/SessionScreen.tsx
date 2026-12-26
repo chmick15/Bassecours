@@ -419,7 +419,7 @@ export function SessionScreen({
             <X className="h-5 w-5" /> Quitter
           </button>
           <button type="button" aria-expanded={menu} aria-label={`Étape ${index + 1} sur ${steps.length} : ${step.title}. Voir toutes les étapes`} onClick={() => setMenu((v) => !v)} className="flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 text-sm text-muted hover:text-white">
-            <span className="truncate"><span className="text-ink"><span className="sm:hidden">Sem. {week.semaine}, {dayLabel(sessionId).toLowerCase()}</span><span className="hidden sm:inline">Semaine {week.semaine}, {dayLabel(sessionId).toLowerCase()}</span></span> · étape {index + 1} sur {steps.length}<span className="hidden sm:inline"> · {step.title}</span></span>
+            <span className="truncate"><span className="text-ink"><span className="sm:hidden">Sem. {week.semaine}, {dayLabel(sessionId).toLowerCase()}</span><span className="hidden sm:inline">Semaine {week.semaine}, {dayLabel(sessionId).toLowerCase()}</span></span><span className="hidden sm:inline"> · étape {index + 1} sur {steps.length} · {step.title}</span></span>
             <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${menu ? 'rotate-180' : ''}`} />
           </button>
           <StepClock key={step.id} minutes={step.minutes} />

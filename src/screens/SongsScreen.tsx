@@ -255,7 +255,7 @@ export function SongsScreen({ builtIn, onOpenBuiltIn, songs, folders, dataset, p
 
       <section className="mt-12 scroll-mt-4" aria-labelledby="idees" ref={ideas}>
         <h2 id="idees" className="text-section font-bold text-white">Des idées de chansons</h2>
-        <p className="mt-1 text-base leading-relaxed text-ink">Des styles différents pour chaque semaine du cours. Trouve la tablature sur Songsterr, puis importe-la ici.</p>
+        <p className="mt-1 text-base leading-relaxed text-ink">Des styles différents pour chaque semaine du cours. Trouve la tablature sur Songsterr, puis importe le fichier ici.</p>
         <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Mois du programme">
           {REAL_SONG_ROADMAP.map((p) => (
             <button key={p.month} type="button" className="btn btn-secondary" aria-pressed={phase.month === p.month} onClick={() => setIdeaMonth(p.month)}>Mois {p.month}</button>

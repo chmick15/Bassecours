@@ -696,7 +696,7 @@ export function parseSongsterrHar(rawInput: string, fallbackFileName = 'capture.
     if (!hasLyrics) warnings.push('pas de paroles dans cette tablature.');
     const mainVideo = youtubeVideos[0]?.videoId;
     if (youtubeVideos.length > 0 && Object.keys(videoSyncPoints).length === 0) {
-      warnings.push('la vidéo ne suivra pas la tablature toute seule. Dans le lecteur, « Décalage » permet de la caler.');
+      warnings.push('la vidéo n’est pas calée : ce fichier n’a pas de repères. Refais la capture avec le script actuel, ou cale-la dans le lecteur avec « Décalage ».');
     } else if (mainVideo && played.unrolledBarStartSec.length - (coveredBars[mainVideo] ?? Infinity) > 4) {
       warnings.push(`la vidéo suit les mesures 1 à ${coveredBars[mainVideo]}. La tablature en compte ${played.unrolledBarStartSec.length} : la suite se joue sans la vidéo.`);
     }

@@ -53,7 +53,7 @@ export function ShapeGuide({ starts }: { starts: { corde: number; case: number }
           {at === 2 && <><strong>{name(note)}</strong> plus aigu, l’octave : encore la corde suivante, même case, avec le petit doigt.</>}
         </p>
       </div>
-      <p className="mt-3 text-sm leading-relaxed text-muted">Sur le dessin, le chiffre est le doigt : 1 index, 3 annulaire, 4 petit doigt. Change la note de départ : la forme se déplace, tes doigts ne changent pas.</p>
+      <p className="mt-3 text-sm leading-relaxed text-muted">Sur le dessin, le chiffre est le doigt : 1 index, 3 annulaire, 4 petit doigt. Change la note de départ : la forme se déplace, tes doigts ne changent pas.</p>
     </section>
   );
 }

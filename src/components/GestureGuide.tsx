@@ -126,7 +126,7 @@ const ORIENTATION = 'Comme dans la tablature, la corde la plus grosse est en bas
 const HELP: Record<Drawing['type'], string> = {
   droite: ORIENTATION,
   zone: 'Le manche est à gauche du dessin. Le chevalet, à droite, est la pièce de métal où les cordes s’attachent.',
-  manche: 'Main gauche. Le chiffre est le doigt : 1 index, 2 majeur, 3 annulaire, 4 auriculaire. La corde la plus grosse est en bas.',
+  manche: 'Main gauche. Le chiffre est le doigt : 1 index, 2 majeur, 3 annulaire, 4 auriculaire. La corde la plus grosse est en bas.',
   portee: 'On compte les lignes de bas en haut. Plus la note est haute sur la portée, plus le son est aigu.',
   rythme: 'Case vive : tu joues. Case foncée : la note dure. Case noire : silence.',
   grille: 'Une case par mesure. On lit de gauche à droite, ligne après ligne.',
@@ -265,7 +265,7 @@ export function GestureGuide({ steps, sequence, at: shown }: { steps: Gestures; 
                 <ol className={`mt-1 flex ${bar.length > 8 ? 'gap-0.5' : 'gap-1'}`} style={{ paddingLeft: `${(SCORE_MARGIN / strip) * 100}%` }}>
                   {bar.map((n, k) => {
                     const i = seen++;
-                    return <li key={k} style={{ flex: n.duree, ...(/^[1-4]$/.test(n.mot ?? '') ? { background: fingerColor(Number(n.mot)), color: '#14111b' } : {}) }} className={`flex ${shown === undefined ? 'h-12' : parts > 2 ? 'h-9' : 'h-10'} min-w-0 items-center justify-center rounded-lg border-2 ${sequence.portee && n.duree < 0.5 ? 'text-[11px]' : 'text-base'} font-bold ${cell === i ? 'border-white' : SLAPS.test(n.mot ?? '') && n.midi === null ? 'border-dashed border-white/70' : 'border-transparent'} ${SLAPS.test(n.mot ?? '') && n.midi === null ? 'bg-bg text-white' : n.tenue ? 'bg-accent/35' : n.mot === null ? 'bg-bg text-muted' : n.mot === 'majeur' || n.mot === 'toc' || n.mot === 'P' ? 'bg-accent/45 text-white' : 'bg-accent text-white'}`}>{n.mot === null ? n.nom ?? (n.duree < 1 ? '–' : 'chut') : initials && !(three && n.duree >= 2) ? n.mot.charAt(0).replace('t', 'toc') : n.nom ? <span className="text-center leading-tight">{n.nom}{n.mot !== '0' && <span className="block text-xs font-semibold">doigt {n.mot}</span>}</span> : n.mot}</li>;
+                    return <li key={k} style={{ flex: n.duree, ...(/^[1-4]$/.test(n.mot ?? '') ? { background: fingerColor(Number(n.mot)), color: 'var(--color-paper-ink)' } : {}) }} className={`flex ${shown === undefined ? 'h-12' : parts > 2 ? 'h-9' : 'h-10'} min-w-0 items-center justify-center rounded-lg border-2 ${sequence.portee && n.duree < 0.5 ? 'text-[11px]' : 'text-base'} font-bold ${cell === i ? 'border-white' : SLAPS.test(n.mot ?? '') && n.midi === null ? 'border-dashed border-white/70' : 'border-transparent'} ${SLAPS.test(n.mot ?? '') && n.midi === null ? 'bg-bg text-white' : n.tenue ? 'bg-accent/35' : n.mot === null ? 'bg-bg text-muted' : n.mot === 'majeur' || n.mot === 'toc' || n.mot === 'P' ? 'bg-accent/45 text-white' : 'bg-accent text-white'}`}>{n.mot === null ? n.nom ?? (n.duree < 1 ? '–' : 'chut') : initials && !(three && n.duree >= 2) ? n.mot.charAt(0).replace('t', 'toc') : n.nom ? <span className="text-center leading-tight">{n.nom}{n.mot !== '0' && <span className="block text-xs font-semibold">doigt {n.mot}</span>}</span> : n.mot}</li>;
                   })}
                 </ol>
                 {bar.some((n) => n.degre) && (
@@ -288,7 +288,7 @@ export function GestureGuide({ steps, sequence, at: shown }: { steps: Gestures; 
           {notes.some((n) => n.lie) && <p className="mt-1 text-sm text-muted">{[notes.some((n) => n.lie && !n.glisse) && 'Arc : la main droite ne rejoue pas la deuxième note.', notes.some((n) => n.glisse) && 'Trait penché : le doigt glisse.'].filter(Boolean).join(' ')}</p>}
           {notes.some((n) => SLAPS.test(n.mot ?? '')) && <p className="mt-1 text-sm text-muted">S : le pouce frappe. P : l’index tire.{notes.some((n) => n.mot === 'MG') ? ' MG : la main gauche tape.' : ''}{notes.some((n) => n.mot === '↑') ? ' Flèche : le pouce remonte.' : ''}{notes.some((n) => SLAPS.test(n.mot ?? '') && n.midi === null) ? ' Contour en pointillé : un toc.' : ''} Un chiffre : le doigt de la main gauche.</p>}
           {initials && <p className="mt-2 text-sm text-muted">i = index, m = majeur (main droite).</p>}
-          {!initials && !notes.some((n) => SLAPS.test(n.mot ?? '')) && !notes.some((n) => n.nom && n.mot !== null) && notes.some((n) => /^[0-4]$/.test(n.mot ?? '')) && <p className="mt-2 text-sm text-muted">Doigts de la main gauche : 1 index, 2 majeur, 3 annulaire, 4 auriculaire{notes.some((n) => n.mot === '0') ? ', 0 corde à vide' : ''}.</p>}
+          {!initials && !notes.some((n) => SLAPS.test(n.mot ?? '')) && !notes.some((n) => n.nom && n.mot !== null) && notes.some((n) => /^[0-4]$/.test(n.mot ?? '')) && <p className="mt-2 text-sm text-muted">Doigts de la main gauche : 1 index, 2 majeur, 3 annulaire, 4 auriculaire{notes.some((n) => n.mot === '0') ? ', 0 corde à vide' : ''}.</p>}
         </>
       ) : (
         <div className="mt-2 sm:flex sm:items-center sm:gap-5">

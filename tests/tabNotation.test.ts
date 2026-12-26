@@ -62,4 +62,8 @@ test('sur téléphone, une mesure de doubles croches prend toute la ligne, les a
   assert.deepEqual(score.tracks[0].systemsLayout, [2, 1, 1, 2, 2]);
   assert.deepEqual(roomyRows(load([noires, doubles]), 8), { full: true });
   assert.equal(roomyRows(load([noires, noires]), 8), null);
+  // Trop de paroles pour deux mesures côte à côte : elles se séparent.
+  const bavarde = load([noires, noires, noires, noires]);
+  assert.deepEqual(roomyRows(bavarde, 8, 0, [30, 30, 20, 5]), { full: true });
+  assert.deepEqual(bavarde.tracks[0].systemsLayout, [1, 1, 2]);
 });

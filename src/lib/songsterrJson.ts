@@ -621,6 +621,13 @@ export function computePlayedBarStartSeconds(
   }
 
   const specs = extractMeasureRepeatSpecs(tracks, measureCount);
+  // Une fin de reprise peut durer plusieurs mesures, mais n'est écrite que sur la première : elle court jusqu'au signe de reprise.
+  for (let mi = 1; mi < specs.length; mi++) {
+    const before = specs[mi - 1];
+    if (before.alternateEnding.length === 0 || before.repeatCount >= 2 || specs[mi].repeatStart || specs[mi].alternateEnding.length > 0) continue;
+    const close = specs.findIndex((s, k) => k >= mi && (s.repeatCount >= 2 || s.repeatStart || s.alternateEnding.length > 0));
+    if (close >= 0 && specs[close].repeatCount >= 2 && !specs[close].repeatStart) specs[mi].alternateEnding = before.alternateEnding;
+  }
   const hasRepeats = specs.some(
     (s) => s.repeatStart || s.repeatCount >= 2 || s.alternateEnding.length > 0
   );

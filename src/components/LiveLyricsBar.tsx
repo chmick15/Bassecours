@@ -130,20 +130,20 @@ export function LiveLyricsBar({
   const stepBar = Math.max(960, Math.round(barDurationTicks || 3840));
   const btnCls = darkScore
     ? 'btn btn-secondary px-3'
-    : 'btn border border-[#78708d] bg-white px-3 text-[#39314c] hover:text-emerald-800';
+    : 'btn border border-paper-muted bg-white px-3 text-paper-soft hover:text-emerald-800';
 
   return (
     <div
       className={`relative overflow-hidden border-b px-4 py-3 transition-colors ${
         darkScore
-          ? 'border-[#2c2c34] bg-[#141418] text-[#f0f0f4]'
-          : 'border-[#e4e0ef] bg-[#f4f2f8] text-[#1a1626]'
+          ? 'border-night-line bg-night-bar text-night-ink'
+          : 'border-paper-line bg-paper-bar text-paper-ink'
       }`}
     >
       {/* Subtle bottom progress track synced smoothly to current phrase */}
       <div
         className={`pointer-events-none absolute inset-x-0 bottom-0 h-[2px] ${
-          darkScore ? 'bg-[#25252d]' : 'bg-[#e3dced]'
+          darkScore ? 'bg-night-line' : 'bg-paper-line'
         }`}
       >
         <div
@@ -159,7 +159,7 @@ export function LiveLyricsBar({
             type="button"
             onClick={() => setCalibrateOpen((v) => !v)}
             aria-label="Caler les paroles"
-            className={darkScore ? 'btn btn-quiet min-w-11 px-2' : 'btn min-w-11 px-2 text-[#532980]'}
+            className={darkScore ? 'btn btn-quiet min-w-11 px-2' : 'btn min-w-11 px-2 text-paper-accent'}
             title="Caler finement les paroles si une tablature communautaire est décalée"
             aria-expanded={calibrateOpen}
           >
@@ -200,7 +200,7 @@ export function LiveLyricsBar({
                         color: 'transparent',
                         backgroundImage: darkScore
                           ? `linear-gradient(90deg, #34d399 ${pct}%, #ffffff ${pct}%)`
-                          : `linear-gradient(90deg, #059669 ${pct}%, #1f1930 ${pct}%)`,
+                          : `linear-gradient(90deg, #059669 ${pct}%, var(--color-paper-ink) ${pct}%)`,
                         WebkitBackgroundClip: 'text',
                         backgroundClip: 'text',
                         filter: darkScore ? 'drop-shadow(0 0 8px rgba(52,211,153,0.45))' : 'none',
@@ -218,8 +218,8 @@ export function LiveLyricsBar({
                         ? 'text-emerald-300/75 hover:text-emerald-200'
                         : 'text-emerald-700/80 hover:text-emerald-800'
                       : darkScore
-                      ? 'text-[#d8d8e4]/65 hover:text-white'
-                      : 'text-[#39314c]/80 hover:text-[#1a1626]'
+                      ? 'text-night-soft/65 hover:text-white'
+                      : 'text-paper-soft/80 hover:text-paper-ink'
                   }
                 >
                   {displaySyllable(activePhrase.tokens, ti)}
@@ -246,8 +246,8 @@ export function LiveLyricsBar({
             onClick={() => onSeekToTick?.(nextPhrase.startTick)}
             className={`max-w-full cursor-pointer truncate text-base transition-colors ${
               darkScore
-                ? 'text-[#a5a5b4] hover:text-[#d4d4e0]'
-                : 'text-[#5f5775] hover:text-[#532980]'
+                ? 'text-night-muted hover:text-night-soft'
+                : 'text-paper-muted hover:text-paper-accent'
             }`}
             title="Aller à la phrase suivante"
           >
@@ -283,8 +283,8 @@ export function LiveLyricsBar({
                     ? 'text-emerald-300'
                     : 'text-emerald-700'
                   : darkScore
-                  ? 'text-[#9090a2]'
-                  : 'text-[#6c6482]'
+                  ? 'text-night-muted'
+                  : 'text-paper-muted'
               }`}
             >
               {formatOffsetLabel(offsetTicks, stepBar)}

@@ -152,7 +152,7 @@ test('fichiers abîmés : message clair, le reste est importé', () => {
     entry('https://www.songsterr.com/api/video-points/111/9/list', 'null'),
     trackEntry(fakeBass()),
   ]));
-  assert.ok(noSync.warnings?.some((w) => w.includes('la vidéo ne suivra pas')));
+  assert.ok(noSync.warnings?.some((w) => w.includes('la vidéo n’est pas calée')));
 });
 
 type Served = { status?: number; body: unknown; type?: string; range?: string };

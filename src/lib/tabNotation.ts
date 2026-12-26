@@ -84,16 +84,19 @@ export function startFullRestsAtBarStart(lookup: alphaTab.rendering.BoundsLookup
   return moved;
 }
 
+/** Lettres et espaces de paroles qui tiennent sous une ligne de téléphone. */
+const MAX_LETTERS = 40;
 const mostBeats = (bar: alphaTab.model.Bar) => Math.max(0, ...bar.voices.filter((v) => !v.isEmpty).map((v) => v.beats.length));
 
 /**
  * Sur téléphone, les mesures vont deux par deux ; une mesure de plus de `max` notes prend toute la ligne, sinon ses
- * chiffres se touchent. Rend la dernière ligne de la piste montrée, pleine ou non, ou null si aucune mesure n'est chargée.
+ * chiffres se touchent. Deux mesures dont les paroles (`words` : lettres par mesure) ne tiennent pas ensemble se séparent aussi. Rend la dernière ligne de la piste montrée, pleine ou non, ou null si aucune mesure n'est chargée.
  */
-export function roomyRows(score: alphaTab.model.Score, max: number, shown = 0): { full: boolean } | null {
+export function roomyRows(score: alphaTab.model.Score, max: number, shown = 0, words: number[] = []): { full: boolean } | null {
+  const wordy = (i: number) => (words[i] ?? 0) + (words[i + 1] ?? 0) > MAX_LETTERS;
   const rowsOf = (counts: number[]) => {
     const rows: number[] = [];
-    for (let i = 0; i < counts.length; i += rows[rows.length - 1]) rows.push(counts[i] > max || (counts[i + 1] ?? 0) > max ? 1 : 2);
+    for (let i = 0; i < counts.length; i += rows[rows.length - 1]) rows.push(counts[i] > max || (counts[i + 1] ?? 0) > max || wordy(i) ? 1 : 2);
     return rows;
   };
   const all = score.masterBars.map(() => 0);
@@ -105,10 +108,10 @@ export function roomyRows(score: alphaTab.model.Score, max: number, shown = 0): 
     track.systemsLayout = rowsOf(counts);
     return counts;
   });
-  if (!all.some((n) => n > max)) return null;
+  if (!all.some((n, i) => n > max || wordy(i))) return null;
   score.systemsLayout = rowsOf(all);
   score.masterBars.forEach((bar, i) => { bar.displayScale = Math.max(4, all[i]); });
   const counts = byTrack[shown] ?? all;
   const used = rowsOf(counts).reduce((sum, n) => sum + n, 0);
-  return { full: used === counts.length && (rowsOf(counts).at(-1) === 2 || counts[counts.length - 1] > max) };
+  return { full: used === counts.length && (rowsOf(counts).at(-1) === 2 || counts[counts.length - 1] > max || (words[counts.length - 1] ?? 0) > MAX_LETTERS) };
 }

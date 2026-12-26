@@ -16,9 +16,9 @@ export function RatingBar({ onRate }: { onRate: (outcome: ExerciseOutcome) => vo
   return (
     <div className="flex items-center gap-2" role="group" aria-label="Comment c’était ?">
       <span className="mr-1 hidden text-base text-muted md:inline">Quand tu as fini, c’était…</span>
-      <button type="button" className="btn btn-secondary px-3 sm:px-4" onClick={rate('difficile')}>Trop dur</button>
-      <button type="button" className="btn btn-secondary px-3 sm:px-4" onClick={rate('a_retravailler')}>Presque</button>
-      <button type="button" className="btn btn-secondary px-3 sm:px-4" onClick={rate('reussi')}><Check className="h-5 w-5" /> Réussi</button>
+      <button type="button" className="btn btn-secondary px-3 max-[359px]:px-2 sm:px-4" onClick={rate('difficile')}>Trop dur</button>
+      <button type="button" className="btn btn-secondary px-3 max-[359px]:px-2 sm:px-4" onClick={rate('a_retravailler')}>Presque</button>
+      <button type="button" className="btn btn-secondary px-3 max-[359px]:px-2 sm:px-4" onClick={rate('reussi')}><Check className="h-5 w-5 max-[359px]:hidden" /> Réussi</button>
     </div>
   );
 }

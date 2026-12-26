@@ -30,6 +30,8 @@ export interface LyricPhrase {
 }
 
 const nativeVocalLyricsCache = new WeakMap<alphaTab.model.Score, TimedLyricCue[]>();
+/** La piste dont viennent les paroles, et si leur place est douteuse. */
+const lyricTrackCache = new WeakMap<alphaTab.model.Score, { index: number; doubtful: boolean }>();
 const hydratedSongJsonCache = new WeakMap<alphaTab.model.Score, SongsterrExportFile | null>();
 
 interface NormalizedLyricBlock {
@@ -235,26 +237,44 @@ interface PlacedUnit {
   unit: ParsedLyricUnit;
 }
 
-/** Pose chaque syllabe sur la note chantée suivante, et compte les phrases qui commencent bien après un silence. */
-function placeUnits(first: alphaTab.model.Beat | null, text: string, reading: LyricReading): { placed: PlacedUnit[]; onRest: number; phrases: number } {
+interface Placement {
+  placed: PlacedUnit[];
+  /** Phrases du texte, et celles qui commencent bien après un silence. */
+  phrases: number;
+  onRest: number;
+  /** Notes chantées et syllabes (sauts compris) : le même nombre, c'est la preuve que la lecture est la bonne. */
+  notes: number;
+  slots: number;
+}
+
+/** La prochaine note qui se chante, et s'il y a un silence avant elle. */
+function nextSung(from: alphaTab.model.Beat | null): { beat: alphaTab.model.Beat | null; rest: boolean } {
+  let beat = from;
+  let rest = false;
+  // Strict Guitar Pro / alphaTab beat walking on Pass 1:
+  // skip empty/rest/grace beats, tied (held) notes that carry no new syllable, AND volta alternate endings that don't include ending #1.
+  while (beat) {
+    const silent = beat.isEmpty || beat.isRest || beat.notes.length === 0;
+    if (!silent && beat.graceType === alphaTab.model.GraceType.None && !isHeldNote(beat) && !isSkippedOnFirstPass(beat.voice?.bar)) break;
+    rest ||= silent;
+    beat = beat.nextBeat;
+  }
+  return { beat, rest };
+}
+
+/** Pose chaque syllabe sur la note chantée suivante. */
+function placeUnits(first: alphaTab.model.Beat | null, text: string, reading: LyricReading): Placement {
   const marked = parseSongsterrLyricChunks(text, reading);
   const starts = marked.map((c) => c.startsWith(START));
   const units = collapseRepeatInterleavedChunks(restoreSyllableHyphens(marked.map((c) => c.replaceAll(START, ''))), starts);
   const placed: PlacedUnit[] = [];
   let onRest = 0;
   let phrases = 0;
-  let beat = first;
+  let notes = 0;
+  let { beat, rest } = nextSung(first);
   for (const unit of units) {
-    let rest = false;
-    // Strict Guitar Pro / alphaTab beat walking on Pass 1:
-    // skip empty/rest/grace beats, tied (held) notes that carry no new syllable, AND volta alternate endings that don't include ending #1.
-    while (beat) {
-      const silent = beat.isEmpty || beat.isRest || beat.notes.length === 0;
-      if (!silent && beat.graceType === alphaTab.model.GraceType.None && !isHeldNote(beat) && !isSkippedOnFirstPass(beat.voice?.bar)) break;
-      rest ||= silent;
-      beat = beat.nextBeat;
-    }
     if (!beat) break;
+    notes++;
     if (unit.text) {
       placed.push({ beat, unit });
       if (unit.starts) {
@@ -262,24 +282,43 @@ function placeUnits(first: alphaTab.model.Beat | null, text: string, reading: Ly
         if (rest) onRest++;
       }
     }
-    beat = beat.nextBeat;
+    ({ beat, rest } = nextSung(beat.nextBeat));
   }
-  return { placed, onRest, phrases };
+  for (; beat; { beat } = nextSung(beat.nextBeat)) notes++;
+  return { placed, phrases, onRest, notes, slots: units.length };
 }
 
 /**
  * Un chanteur respire entre deux phrases : la bonne lecture est celle où elles commencent après un silence de la mélodie.
- * On ne quitte la lecture usuelle que si une autre gagne nettement, sans perdre de syllabe.
+ * On ne quitte la lecture usuelle que si une autre gagne nettement, sans perdre de syllabe, ou si elle seule tombe
+ * exactement sur le nombre de notes chantées.
  */
-function placeLyrics(first: alphaTab.model.Beat | null, text: string): PlacedUnit[] {
+function placeLyrics(first: alphaTab.model.Beat | null, text: string): Placement {
   const usual = placeUnits(first, text, 'usuel');
+  if (usual.slots === usual.notes) return usual;
   let best = usual;
   for (const reading of ['libre', 'strict'] as const) {
     const other = placeUnits(first, text, reading);
     const gain = other.onRest - usual.onRest;
+    if (other.slots === other.notes && gain >= 0) return other;
     if (gain >= 3 && gain >= usual.phrases * 0.15 && other.onRest > best.onRest && other.placed.length >= usual.placed.length) best = other;
   }
-  return best.placed;
+  return best;
+}
+
+/** Ni le compte des notes, ni les silences ne confirment la place des paroles : elles sont peut-être décalées. */
+const isDoubtful = ({ phrases, onRest, notes, slots }: Placement) => Math.abs(slots - notes) > notes * 0.03 && phrases >= 4 && onRest < phrases * 0.5;
+
+/** Ce qu'il faut savoir des paroles d'une chanson qu'on importe. Rien à dire si elles sont bien calées jusqu'au bout. */
+export function lyricsWarnings(musicXml: string, songJson: SongsterrExportFile): string[] {
+  const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(musicXml), new alphaTab.Settings());
+  const cues = getLyricCues(score, songJson);
+  const track = lyricTrackCache.get(score);
+  if (!cues.length || !track) return [];
+  if (track.doubtful) return ['certaines paroles sont peut-être en avance ou en retard : le fichier ne permet pas d’en être sûr.'];
+  const sung = score.tracks[track.index].staves[0].bars.filter((bar) => bar.voices[0]?.beats.some((b) => !b.isEmpty && !b.isRest && !isHeldNote(b))).at(-1)?.index ?? 0;
+  const last = cues[cues.length - 1].barIndex;
+  return last < sung * 0.8 ? [`les paroles du fichier s’arrêtent à la mesure ${last + 1}, le chant continue jusqu’à la mesure ${sung + 1}.`] : [];
 }
 
 function barVocalSignature(bar: alphaTab.model.Bar | null | undefined): string {
@@ -523,9 +562,12 @@ export function getLyricCues(
       if (blocks.length === 0) return;
 
       const cuesByTick = new Map<number, TimedLyricCue>();
+      let doubtful = false;
       for (const block of blocks) {
         if (block.startBar >= staff.bars.length) continue;
-        for (const { beat, unit } of placeLyrics(staff.bars[block.startBar]?.voices[0]?.beats[0] ?? null, block.text)) {
+        const placement = placeLyrics(staff.bars[block.startBar]?.voices[0]?.beats[0] ?? null, block.text);
+        doubtful ||= isDoubtful(placement);
+        for (const { beat, unit } of placement.placed) {
           const loc = getBeatLocation(beat, score);
           // A syllable lasts as long as its note is held, within the bar
           for (let held = beat.nextBeat; held && isHeldNote(held); held = held.nextBeat) {
@@ -564,6 +606,7 @@ export function getLyricCues(
       if (rank > bestScore) {
         bestScore = rank;
         bestCues = cues;
+        lyricTrackCache.set(score, { index: ti, doubtful });
       }
     });
     hydratedSongJsonCache.set(score, songJson);
